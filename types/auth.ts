@@ -33,3 +33,13 @@ export type ServiceResult<T> =
       readonly message: string;
       readonly retryAfterSeconds?: number;
     };
+
+
+
+// Register input
+export type RegisterInput = {
+  readonly username: string;
+  readonly password: string;
+  readonly fullName: string;
+  readonly phoneNumber: string;
+};
