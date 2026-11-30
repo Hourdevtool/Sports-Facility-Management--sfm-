@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { db } from "@/db/drizzle";
 import { tb_users } from "@/db/schema/users";
 import { verifyPassword } from "@/lib/auth/password";
@@ -19,15 +19,17 @@ const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,50}$/;
 
 // ตรวจความถูกต้อง
 function parseLoginInput(raw: unknown): LoginInput | null {
+  console.log(raw)
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return null;
   }
   const obj = raw as Record<string, unknown>;
-  if (typeof obj.username !== "string" || typeof obj.password !== "string") {
+  if (typeof obj.identifier !== "string" || typeof obj.password !== "string") {
     return null;
   }
 
-  const username = obj.username.trim();
+  const username = obj.identifier.trim();
+
   const password = obj.password;
 
   // bcryptjs ตัดที่ 72 bytes  CPU DoS
@@ -42,14 +44,15 @@ function parseLoginInput(raw: unknown): LoginInput | null {
   return { username, password };
 }
 
-// ฟังก์ชันหลักสำหรับล็อกอิน 
+// ฟังก์ชันหลักสำหรับล็อกอิน
 export async function loginUser(
   rawInput: unknown,
   clientIp: string,
-  allowedRoles?: readonly UserRole[]
+  allowedRoles?: readonly UserRole[],
 ): Promise<ServiceResult<{ token: string; user: AuthUserDTO }>> {
   // 1. ตรวจรูปแบบข้อมูล
   const input = parseLoginInput(rawInput);
+
   if (!input) {
     return {
       ok: false,
@@ -81,13 +84,18 @@ export async function loginUser(
       role: tb_users.role,
     })
     .from(tb_users)
-    .where(eq(tb_users.username, input.username))
+    .where(
+      or(
+        eq(tb_users.username, input.username),
+        eq(tb_users.phone_number, input.username),
+      ),
+    )
     .limit(1);
 
   // 4. เช็ครหัสผ่าน
   const isPasswordValid = await verifyPassword(
     input.password,
-    user ? user.password : DUMMY_HASH
+    user ? user.password : DUMMY_HASH,
   );
 
   if (!user || !isPasswordValid) {
