@@ -10,16 +10,18 @@ import type {
   LoginInput,
   ServiceResult,
   UserRole,
+  RegisterInput,
 } from "@/types/auth";
+import { hashPassword } from "@/lib/auth/password";
 
 const DUMMY_HASH =
   "$2b$12$C6UzMDM.H6dfI/f/IKcEeO7H0N8b1fV8R2P7F8c8cZ5c3q6lQ6wG.";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,50}$/;
-
+const PHONE_REGEX = /^0[0-9]{8,9}$/;
 // ตรวจความถูกต้อง
 function parseLoginInput(raw: unknown): LoginInput | null {
-  console.log(raw)
+  console.log(raw);
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return null;
   }
@@ -42,6 +44,48 @@ function parseLoginInput(raw: unknown): LoginInput | null {
   }
 
   return { username, password };
+}
+
+function parseRegisterInput(
+  raw: unknown,
+): { ok: true; data: RegisterInput } | { ok: false; message: string } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
+  }
+
+  const obj = raw as Record<string, unknown>;
+
+  // check มีข้อมูลหรือไม่
+  if (
+    typeof obj.username !== "string" ||
+    typeof obj.password !== "string" ||
+    typeof obj.full_name !== "string" ||
+    typeof obj.phone_number !== "string"
+  ) {
+    return { ok: false, message: "กรุณากรอกข้อมูลให้ครบถ้วน" };
+  }
+
+  const username = obj.username.trim();
+  const password = obj.password;
+  const fullName = obj.full_name.trim();
+  const phoneNumber = obj.phone_number.trim();
+
+  // ตรวจสอบความถูกต้องของข้อมูล
+  if (!USERNAME_REGEX.test(username)) {
+    return {
+      ok: false,
+      message: "ชื่อผู้ใช้ต้องยาว 3-50 ตัวอักษร (a-z, 0-9, ., _, -)",
+    };
+  }
+  if (password.length < 8) {
+    return { ok: false, message: "รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร" };
+  }
+
+  if (!PHONE_REGEX.test(phoneNumber)) {
+    return { ok: false, message: "รูปแบบเบอร์โทรศัพท์ไม่ถูกต้อง" };
+  }
+
+  return { ok: true, data: { username, password, fullName, phoneNumber } };
 }
 
 // ฟังก์ชันหลักสำหรับล็อกอิน
@@ -140,6 +184,77 @@ export async function loginUser(
         username: user.username,
         full_name: user.full_name,
         role: user.role,
+      },
+    },
+  };
+}
+
+// ฟังก์ชันสำหรับสมัครสมาชิก
+
+export async function registerUser(
+  rawInput: unknown,
+): Promise<ServiceResult<{ token: string; user: AuthUserDTO }>> {
+  // ตรวจความถูกต้องของข้อมูล
+  const parsed = parseRegisterInput(rawInput);
+
+  if (!parsed.ok) {
+    return { ok: false, status: 400, message: parsed.message };
+  }
+
+  const { username, password, fullName, phoneNumber } = parsed.data;
+
+  // ตรวจข้อมูลซ้ำก่อน  insert
+  const existing = await db
+    // เลิอกข้อมูลที่จะดึง
+    .select({
+      username: tb_users.username,
+      phone_number: tb_users.phone_number,
+    })
+    // เลือกตาราง
+    .from(tb_users)
+    // เงื่อนไขการดึงข้อมูล
+    .where(
+      or(
+        eq(tb_users.username, username),
+        eq(tb_users.phone_number, phoneNumber),
+      ),
+    )
+    // เอามาแค่ตัวเดียว
+    .limit(1);
+
+  if (existing.length > 0) {
+    const message = "พบข้อผิดพลาดกรุณาลองอึกครั้ง"
+    return { ok: false, status: 409, message };
+  }
+
+  // เข้ารหัส
+  const hashedPassword = await hashPassword(password);
+  const userId = crypto.randomUUID();
+  const role: UserRole = "user";
+
+  // เอาข้อมูลเข้าฐานข้อมูล
+  await db.insert(tb_users).values({
+    user_id: userId,
+    username,
+    password: hashedPassword,
+    full_name: fullName,
+    phone_number: phoneNumber,
+    status: true,
+    role,
+    created_at: new Date(),
+  });
+
+  const token = await signSession({ sub: userId, role });
+
+  return {
+    ok: true,
+    data: {
+      token,
+      user: {
+        user_id: userId,
+        username,
+        full_name: fullName,
+        role,
       },
     },
   };
