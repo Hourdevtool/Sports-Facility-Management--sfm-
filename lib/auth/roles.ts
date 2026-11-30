@@ -1,0 +1,23 @@
+import type { UserRole } from "@/types/auth";
+
+export const USER_ROLE_LABELS: Readonly<Record<UserRole, string>> = {
+  user: "ผู้ใช้งานทั่วไป",
+  coach: "โค้ช",
+  staff: "เจ้าหน้าที่สนาม",
+  admin: "ผู้ดูแลระบบ",
+};
+
+export function getUserRoleLabel(role: UserRole): string {
+  return USER_ROLE_LABELS[role];
+}
+
+export function formatPhoneNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+  if (digits.length === 9) {
+    return `${digits.slice(0, 2)}-${digits.slice(2, 5)}-${digits.slice(5)}`;
+  }
+  return phone;
+}
