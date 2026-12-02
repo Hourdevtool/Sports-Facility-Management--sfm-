@@ -9,6 +9,7 @@ import { Button } from "@/app/components/ui/Button";
 import { Checkbox } from "@/app/components/ui/checkbox";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
+import { notifyAuthChanged } from "@/lib/auth/client-events";
 import { cn } from "@/lib/utils";
 
 interface LoginFormValues {
@@ -144,6 +145,7 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
         return;
       }
 
+      notifyAuthChanged();
       if (onSuccess) {
         onSuccess();
       } else {

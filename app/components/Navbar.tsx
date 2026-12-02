@@ -1,37 +1,181 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import gsap from "gsap"
-import { MenuItem } from "@/types/ui/MenuItem"
+import { Loader2, LogOut, User, UserCog } from "lucide-react"
+import { AUTH_CHANGED_EVENT, notifyAuthChanged } from "@/lib/auth/client-events"
+import { getUserRoleLabel } from "@/lib/auth/roles"
+import type { UserProfileDTO } from "@/types/auth"
+import type { MenuItem } from "@/types/ui/MenuItem"
+
+type AuthStatus = "loading" | "authenticated" | "unauthenticated"
+
+interface MeApiSuccess {
+  ok: true
+  data: {
+    user: UserProfileDTO
+  }
+}
+
+function isMeApiSuccess(raw: unknown): raw is MeApiSuccess {
+  if (typeof raw !== "object" || raw === null) return false
+  const record = raw as Record<string, unknown>
+  if (record.ok !== true || typeof record.data !== "object" || record.data === null) {
+    return false
+  }
+  const data = record.data as Record<string, unknown>
+  if (typeof data.user !== "object" || data.user === null) return false
+  const user = data.user as Record<string, unknown>
+  return (
+    typeof user.user_id === "string" &&
+    typeof user.username === "string" &&
+    typeof user.full_name === "string" &&
+    typeof user.role === "string"
+  )
+}
+
+const MENU_LIST: readonly MenuItem[] = [
+  { path: "/", name: "หน้าหลัก" },
+  { path: "/booking", name: "จองสนาม" },
+  { path: "/reportproplem", name: "แจ้งปัญหา" },
+  { path: "/news", name: "ประชาสัมพันธ์" },
+]
 
 function Navbar() {
   const pathName = usePathname()
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const navRef = useRef<HTMLElement>(null)
-  const hasMountedRef = useRef(false)
+  const router = useRouter()
+  const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null)
+  const [profileMenuPath, setProfileMenuPath] = useState<string | null>(null)
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading")
+  const [currentUser, setCurrentUser] = useState<UserProfileDTO | null>(null)
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false)
 
-  // คงคำศัพท์เดิมทั้งหมด
-  const menulist: MenuItem[] = [
-    {
-      path: "/",
-      name: "หน้าหลัก"
+  const mobileMenuOpen = mobileMenuPath === pathName
+  const profileMenuOpen = profileMenuPath === pathName
+
+  const setMobileMenuOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setMobileMenuPath((prevPath) => {
+        const current = prevPath === pathName
+        const nextOpen = typeof next === "function" ? next(current) : next
+        return nextOpen ? pathName : null
+      })
     },
-    {
-      path: "/booking",
-      name: "จองสนาม"
+    [pathName]
+  )
+
+  const setProfileMenuOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setProfileMenuPath((prevPath) => {
+        const current = prevPath === pathName
+        const nextOpen = typeof next === "function" ? next(current) : next
+        return nextOpen ? pathName : null
+      })
     },
-    {
-      path: "/reportproplem",
-      name: "แจ้งปัญหา"
-    },
-    {
-      path: "/news",
-      name: "ประชาสัมพันธ์"
+    [pathName]
+  )
+
+  const navRef = useRef<HTMLElement>(null)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
+  const hasMountedRef = useRef<boolean>(false)
+
+  // โหลดสถานะผู้ใช้เมื่อเข้าหน้าเว็บ เปลี่ยนเส้นทาง หรือหลังล็อกอิน/อัปเดตโปรไฟล์
+  useEffect(() => {
+    const controller = new AbortController()
+
+    const syncUser = async (signal?: AbortSignal) => {
+      try {
+        const response = await fetch("/api/me", {
+          method: "GET",
+          cache: "no-store",
+          signal,
+        })
+
+        if (!response.ok) {
+          setCurrentUser(null)
+          setAuthStatus("unauthenticated")
+          return
+        }
+
+        const parsed: unknown = await response.json()
+        if (isMeApiSuccess(parsed)) {
+          setCurrentUser(parsed.data.user)
+          setAuthStatus("authenticated")
+        } else {
+          setCurrentUser(null)
+          setAuthStatus("unauthenticated")
+        }
+      } catch (error: unknown) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return
+        }
+        setCurrentUser(null)
+        setAuthStatus("unauthenticated")
+      }
     }
-  ]
+
+    void syncUser(controller.signal)
+
+    const handleAuthChanged = () => {
+      void syncUser()
+    }
+
+    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged)
+    return () => {
+      controller.abort()
+      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged)
+    }
+  }, [pathName])
+
+  // ปิด Profile Dropdown เมื่อคลิกนอกกรอบหรือกด Escape
+  useEffect(() => {
+    if (!profileMenuOpen) return
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(event.target as Node)
+      ) {
+        setProfileMenuOpen(false)
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProfileMenuOpen(false)
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointerDown)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [profileMenuOpen, setProfileMenuOpen])
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return
+    setIsLoggingOut(true)
+
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+      })
+    } finally {
+      setCurrentUser(null)
+      setAuthStatus("unauthenticated")
+      setProfileMenuOpen(false)
+      setMobileMenuOpen(false)
+      setIsLoggingOut(false)
+      notifyAuthChanged()
+      router.push("/")
+      router.refresh()
+    }
+  }
 
   // GSAP Dynamic Island Opening Animation (คงรูปทรง Notch เดิมไว้ทั้งหมด)
   useEffect(() => {
@@ -43,7 +187,7 @@ function Navbar() {
     mm.add(
       {
         isMotionAllowed: "(prefers-reduced-motion: no-preference)",
-        isReducedMotion: "(prefers-reduced-motion: reduce)"
+        isReducedMotion: "(prefers-reduced-motion: reduce)",
       },
       (context) => {
         const { isMotionAllowed } = context.conditions as {
@@ -59,7 +203,7 @@ function Navbar() {
               ".gsap-nav-brand",
               ".gsap-nav-item",
               ".gsap-nav-action",
-              ".gsap-nav-mobile-btn"
+              ".gsap-nav-mobile-btn",
             ],
             { clearProps: "all" }
           )
@@ -68,20 +212,19 @@ function Navbar() {
 
         const tl = gsap.timeline({ delay: 0.12 })
 
-        // เริ่มต้นจากขนาดแคปซูลเล็กตรงกลางด้านบนคล้าย Dynamic Island ก่อนขยายออกเป็นทรง Notch เต็มความกว้าง
         gsap.set(navEl, {
           scaleX: 0.28,
           scaleY: 0.52,
           y: -16,
           opacity: 0,
           filter: "blur(6px)",
-          transformOrigin: "50% 0%"
+          transformOrigin: "50% 0%",
         })
 
         gsap.set(".gsap-nav-corner", {
           opacity: 0,
           scale: 0.4,
-          transformOrigin: "50% 0%"
+          transformOrigin: "50% 0%",
         })
 
         gsap.set(
@@ -89,17 +232,16 @@ function Navbar() {
             ".gsap-nav-brand",
             ".gsap-nav-item",
             ".gsap-nav-action",
-            ".gsap-nav-mobile-btn"
+            ".gsap-nav-mobile-btn",
           ],
           {
             opacity: 0,
             y: -8,
             scale: 0.92,
-            filter: "blur(4px)"
+            filter: "blur(4px)",
           }
         )
 
-        // จังหวะที่ 1: หยดตัวลงมาจากขอบจอด้านบนเป็นเม็ด Dynamic Island
         tl.to(navEl, {
           scaleX: 0.42,
           scaleY: 0.86,
@@ -107,33 +249,30 @@ function Navbar() {
           opacity: 1,
           filter: "blur(0px)",
           duration: 0.28,
-          ease: "power3.out"
+          ease: "power3.out",
         })
-          // จังหวะที่ 2: ดีดขยายด้านข้างออกเป็นรูปทรง Notch เต็มขนาดด้วย Spring แบบ iOS
           .to(navEl, {
             scaleX: 1,
             scaleY: 1,
             duration: 0.68,
-            ease: "back.out(1.6)"
+            ease: "back.out(1.6)",
           })
-          // มุมเว้าซ้าย-ขวาปรากฏขึ้นรับกับขอบบนอย่างแนบเนียน
           .to(
             ".gsap-nav-corner",
             {
               opacity: 1,
               scale: 1,
               duration: 0.35,
-              ease: "power2.out"
+              ease: "power2.out",
             },
             "-=0.45"
           )
-          // โลโก้ เมนู และปุ่มด้านใน ค่อยๆ เผยตัวเรียงลำดับจากด้านใน
           .to(
             [
               ".gsap-nav-brand",
               ".gsap-nav-item",
               ".gsap-nav-action",
-              ".gsap-nav-mobile-btn"
+              ".gsap-nav-mobile-btn",
             ],
             {
               opacity: 1,
@@ -143,7 +282,7 @@ function Navbar() {
               duration: 0.45,
               stagger: 0.04,
               ease: "expo.out",
-              clearProps: "filter,transform"
+              clearProps: "filter,transform",
             },
             "-=0.42"
           )
@@ -174,10 +313,12 @@ function Navbar() {
       {
         scaleX: 1,
         duration: 0.5,
-        ease: "elastic.out(1, 0.55)"
+        ease: "elastic.out(1, 0.55)",
       }
     )
   }, [mobileMenuOpen])
+
+  const isProfileActive = pathName === "/profile"
 
   return (
     <>
@@ -185,42 +326,52 @@ function Navbar() {
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden transition-opacity duration-300"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity duration-300 lg:hidden"
           aria-hidden="true"
         />
       )}
 
-      <header className="fixed top-0 left-1/2 -translate-x-1/2 z-50 w-full max-w-fit px-4 flex flex-col items-center">
-        {/* Top Notch Tab: เป็นแผ่นสีดำชิ้นเดียวไร้รอยต่อ (ติดเป็นอันเดียวกันตามต้นแบบ Supaste) */}
+      <header className="fixed top-0 left-1/2 z-50 flex w-full max-w-fit -translate-x-1/2 flex-col items-center px-4">
         <nav
           ref={navRef}
-          className={`relative w-[calc(100vw-2rem)] max-w-md lg:w-auto lg:max-w-max bg-[#0a0a0a] text-white border-x border-b border-white/15 px-6 pt-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.7)] transition-[border-radius,padding,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+          aria-label="เมนูหลัก"
+          className={`relative w-[calc(100vw-2rem)] max-w-md border-x border-b border-white/15 bg-[#0a0a0a] px-6 pt-3.5 text-white shadow-[0_20px_50px_rgba(0,0,0,0.7)] transition-[border-radius,padding,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform lg:w-auto lg:max-w-max ${
             mobileMenuOpen
               ? "rounded-b-[2.5rem] pb-6"
-              : "rounded-b-2xl sm:rounded-b-3xl pb-3.5"
+              : "rounded-b-2xl pb-3.5 sm:rounded-b-3xl"
           }`}
         >
           {/* ตัวเว้าด้านซ้าย (Left Inverted Concave Corner 20px) */}
-          <div className="gsap-nav-corner absolute -left-[19px] top-0 w-5 h-5 pointer-events-none">
-            <svg viewBox="0 0 20 20" className="w-full h-full text-[#0a0a0a] fill-current">
+          <div className="gsap-nav-corner pointer-events-none absolute top-0 -left-[19px] h-5 w-5">
+            <svg viewBox="0 0 20 20" className="h-full w-full fill-current text-[#0a0a0a]">
               <path d="M0 0 H20 V20 A20 20 0 0 0 0 0 Z" />
-              <path d="M0 0 A20 20 0 0 1 20 20" fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
+              <path
+                d="M0 0 A20 20 0 0 1 20 20"
+                fill="none"
+                stroke="rgba(255,255,255,0.15)"
+                strokeWidth="1"
+              />
             </svg>
           </div>
 
           {/* ตัวเว้าด้านขวา (Right Inverted Concave Corner 20px) */}
-          <div className="gsap-nav-corner absolute -right-[19px] top-0 w-5 h-5 pointer-events-none scale-x-[-1]">
-            <svg viewBox="0 0 20 20" className="w-full h-full text-[#0a0a0a] fill-current">
+          <div className="gsap-nav-corner pointer-events-none absolute top-0 -right-[19px] h-5 w-5 scale-x-[-1]">
+            <svg viewBox="0 0 20 20" className="h-full w-full fill-current text-[#0a0a0a]">
               <path d="M0 0 H20 V20 A20 20 0 0 0 0 0 Z" />
-              <path d="M0 0 A20 20 0 0 1 20 20" fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
+              <path
+                d="M0 0 A20 20 0 0 1 20 20"
+                fill="none"
+                stroke="rgba(255,255,255,0.15)"
+                strokeWidth="1"
+              />
             </svg>
           </div>
 
-          {/* แถบด้านบน: Logo, Menu Desktop และปุ่ม Hamburger/Close */}
-          <div className="flex items-center justify-between gap-6 sm:gap-10 w-full">
-            {/* ด้านซ้าย: Brand Icon (สี่เหลี่ยมสีขาว) + ชื่อระบบ */}
-            <Link href="/" className="gsap-nav-brand flex items-center gap-3 group shrink-0">
-              <div className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden bg-white p-1.5 flex items-center justify-center shadow-md">
+          {/* แถบด้านบน: Logo, Menu Desktop และปุ่มบัญชีผู้ใช้ / Hamburger */}
+          <div className="flex w-full items-center justify-between gap-6 sm:gap-10">
+            {/* ด้านซ้าย: Brand Icon + ชื่อระบบ */}
+            <Link href="/" className="gsap-nav-brand group flex shrink-0 items-center gap-3">
+              <div className="relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-md sm:h-9 sm:w-9">
                 <Image
                   src="/icon.svg"
                   width={26}
@@ -230,23 +381,23 @@ function Navbar() {
                   priority
                 />
               </div>
-              <span className="font-bold text-base sm:text-lg tracking-tight text-white group-hover:text-blue-300 transition-colors whitespace-nowrap">
+              <span className="font-primary text-base font-bold tracking-tight whitespace-nowrap text-white transition-colors group-hover:text-brand-yellow sm:text-lg">
                 SFM
               </span>
             </Link>
 
-            {/* ตรงกลาง: รายการเมนูบน Desktop (ฟอนต์ใหญ่ กว้างขึ้น และห้ามตัดบรรทัด) */}
-            <ul className="hidden lg:flex items-center gap-2 xl:gap-3">
-              {menulist.map((menu, index) => {
+            {/* ตรงกลาง: รายการเมนูบน Desktop */}
+            <ul className="hidden items-center gap-2 lg:flex xl:gap-3">
+              {MENU_LIST.map((menu) => {
                 const isActive = pathName === menu.path
                 return (
-                  <li key={index} className="gsap-nav-item">
+                  <li key={menu.path} className="gsap-nav-item">
                     <Link
                       href={menu.path}
-                      className={`whitespace-nowrap text-sm font-medium px-4 py-2 rounded-full transition-colors duration-200 block ${
+                      className={`block rounded-full px-4 py-2 font-primary text-sm font-medium whitespace-nowrap transition-colors duration-200 ${
                         isActive
-                          ? "text-white font-semibold bg-white/15 shadow-inner"
-                          : "text-zinc-300 hover:text-white hover:bg-white/10"
+                          ? "bg-white/15 font-semibold text-white shadow-inner"
+                          : "text-zinc-300 hover:bg-white/10 hover:text-white"
                       }`}
                     >
                       {menu.name}
@@ -256,65 +407,166 @@ function Navbar() {
               })}
             </ul>
 
-            {/* ด้านขวาบน Desktop: ปุ่มสมัครใช้งาน + ปุ่มเข้าสู่ระบบแคปซูลขาว */}
-            <div className="gsap-nav-action hidden lg:flex items-center gap-4 shrink-0">
-              <Link
-                href="/register"
-                className="whitespace-nowrap text-sm font-medium text-zinc-300 hover:text-white transition-colors px-3 py-2 rounded-full hover:bg-white/5"
-              >
-                สมัครใช้งาน
-              </Link>
-              <Link
-                href="/login"
-                className="whitespace-nowrap flex items-center gap-2 bg-white text-black text-sm font-bold px-6 py-2.5 rounded-full shadow-md hover:bg-zinc-200 transition-all duration-150 active:scale-95"
-              >
-                เข้าสู่ระบบ
-              </Link>
+            {/* ด้านขวาบน Desktop: สลับระหว่างปุ่มล็อกอิน กับ ไอคอนโปรไฟล์เมื่อล็อกอินแล้ว */}
+            <div className="gsap-nav-action hidden shrink-0 items-center gap-4 lg:flex">
+              {authStatus === "loading" ? (
+                <div
+                  aria-hidden="true"
+                  className="size-10 animate-pulse rounded-full bg-white/10"
+                />
+              ) : authStatus === "authenticated" && currentUser ? (
+                <div ref={profileMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setProfileMenuOpen((prev) => !prev)}
+                    aria-label="เมนูบัญชีผู้ใช้"
+                    aria-expanded={profileMenuOpen}
+                    aria-haspopup="menu"
+                    className={`relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-button-primary text-white shadow-md transition-all duration-200 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a0a] active:scale-95 ${
+                      profileMenuOpen || isProfileActive
+                        ? "ring-2 ring-brand-yellow"
+                        : "ring-2 ring-white/20 hover:ring-brand-yellow/80"
+                    }`}
+                  >
+                    <User className="size-5" aria-hidden="true" />
+                  </button>
+
+                  {profileMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="ตัวเลือกบัญชีผู้ใช้"
+                      className="absolute top-[calc(100%+16px)] right-0 z-50 w-64 origin-top-right rounded-[18px] border border-slate-200 bg-white p-2 text-slate-900 shadow-[0_18px_40px_rgba(15,23,42,0.2)] animate-in fade-in-0 zoom-in-95 duration-150"
+                    >
+                      {/* ส่วนข้อมูลผู้ใช้ย่อ */}
+                      <div className="border-b border-slate-100 px-3 py-2.5">
+                        <p className="truncate font-primary text-sm font-semibold text-slate-900">
+                          {currentUser.full_name}
+                        </p>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span className="truncate font-secondary text-xs text-slate-500">
+                            @{currentUser.username}
+                          </span>
+                          <span className="shrink-0 rounded-full bg-gold-100 px-2 py-0.5 font-secondary text-[11px] font-medium text-gold-900">
+                            {getUserRoleLabel(currentUser.role)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* รายการคำสั่ง */}
+                      <div className="mt-1.5 flex flex-col gap-0.5">
+                        <Link
+                          href="/profile"
+                          role="menuitem"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 font-secondary text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 ${
+                            isProfileActive
+                              ? "bg-brand-blue/10 text-brand-blue"
+                              : "text-slate-800 hover:bg-slate-100"
+                          }`}
+                        >
+                          <UserCog className="size-4 shrink-0 text-brand-blue" aria-hidden="true" />
+                          <span>จัดการโปรไฟล์</span>
+                        </Link>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={isLoggingOut}
+                          onClick={() => void handleLogout()}
+                          className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left font-secondary text-sm font-medium text-destructive transition-colors duration-150 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 disabled:pointer-events-none disabled:opacity-60"
+                        >
+                          {isLoggingOut ? (
+                            <Loader2
+                              className="size-4 shrink-0 animate-spin text-destructive"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <LogOut
+                              className="size-4 shrink-0 text-destructive"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>{isLoggingOut ? "กำลังออกจากระบบ..." : "ออกจากระบบ"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <Link
+                    href="/register"
+                    className="rounded-full px-3 py-2 font-primary text-sm font-medium whitespace-nowrap text-zinc-300 transition-colors hover:bg-white/5 hover:text-white"
+                  >
+                    สมัครใช้งาน
+                  </Link>
+                  <Link
+                    href="/login"
+                    className="flex items-center gap-2 rounded-full bg-white px-6 py-2.5 font-primary text-sm font-bold whitespace-nowrap text-black shadow-md transition-all duration-150 hover:bg-zinc-200 active:scale-95"
+                  >
+                    เข้าสู่ระบบ
+                  </Link>
+                </>
+              )}
             </div>
 
-            {/* ปุ่ม Hamburger / X บน Mobile (Animates ระหว่าง 3 ขีด กับ กากบาท X) */}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="gsap-nav-mobile-btn lg:hidden w-10 h-10 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 active:scale-95 transition-colors flex flex-col items-center justify-center gap-1.5 focus:outline-none"
-              aria-label={mobileMenuOpen ? "ปิดเมนู" : "เปิดเมนู"}
-            >
-              <span
-                className={`w-5 h-0.5 bg-white rounded-full transition-all duration-300 transform origin-center ${
-                  mobileMenuOpen ? "rotate-45 translate-y-2" : ""
-                }`}
-              />
-              <span
-                className={`w-5 h-0.5 bg-white rounded-full transition-all duration-300 ${
-                  mobileMenuOpen ? "opacity-0 scale-0" : "opacity-100"
-                }`}
-              />
-              <span
-                className={`w-5 h-0.5 bg-white rounded-full transition-all duration-300 transform origin-center ${
-                  mobileMenuOpen ? "-rotate-45 -translate-y-2" : ""
-                }`}
-              />
-            </button>
+            {/* ด้านขวาบน Mobile: ไอคอนโปรไฟล์ (เมื่อล็อกอินแล้ว) + ปุ่ม Hamburger / X */}
+            <div className="flex items-center gap-2.5 lg:hidden">
+              {authStatus === "authenticated" && currentUser && (
+                <Link
+                  href="/profile"
+                  aria-label="จัดการโปรไฟล์"
+                  className={`flex size-9 items-center justify-center rounded-full bg-button-primary text-white shadow-md transition-all duration-200 active:scale-95 ${
+                    isProfileActive ? "ring-2 ring-brand-yellow" : "ring-2 ring-white/20"
+                  }`}
+                >
+                  <User className="size-[18px]" aria-hidden="true" />
+                </Link>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="gsap-nav-mobile-btn flex h-10 w-10 flex-col items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/5 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow active:scale-95"
+                aria-label={mobileMenuOpen ? "ปิดเมนู" : "เปิดเมนู"}
+                aria-expanded={mobileMenuOpen}
+              >
+                <span
+                  className={`h-0.5 w-5 origin-center transform rounded-full bg-white transition-all duration-300 ${
+                    mobileMenuOpen ? "translate-y-2 rotate-45" : ""
+                  }`}
+                />
+                <span
+                  className={`h-0.5 w-5 rounded-full bg-white transition-all duration-300 ${
+                    mobileMenuOpen ? "scale-0 opacity-0" : "opacity-100"
+                  }`}
+                />
+                <span
+                  className={`h-0.5 w-5 origin-center transform rounded-full bg-white transition-all duration-300 ${
+                    mobileMenuOpen ? "-translate-y-2 -rotate-45" : ""
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
-          {/* เนื้อหา Dropdown บน Mobile (อยู่ในผืนสีดำชิ้นเดียวกัน ไร้รอยต่อ ไร้ช่องว่าง สไตล์ Supaste) */}
+          {/* เนื้อหา Dropdown บน Mobile */}
           <div
-            className={`lg:hidden overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            className={`overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:hidden ${
               mobileMenuOpen
-                ? "max-h-[600px] opacity-100 pt-6 pointer-events-auto"
-                : "max-h-0 opacity-0 pointer-events-none pt-0"
+                ? "pointer-events-auto max-h-[680px] pt-6 opacity-100"
+                : "pointer-events-none max-h-0 pt-0 opacity-0"
             }`}
           >
-            {/* รายการเมนูแนวตั้งขนาดใหญ่ สวยงาม สไตล์ Supaste */}
-            <div className="flex flex-col gap-2 pb-6">
-              {menulist.map((menu, index) => {
+            <div className="flex flex-col gap-2 pb-5">
+              {MENU_LIST.map((menu) => {
                 const isActive = pathName === menu.path
                 return (
                   <Link
-                    key={index}
+                    key={menu.path}
                     href={menu.path}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`text-2xl font-semibold py-2.5 px-1 transition-colors duration-150 block ${
+                    className={`block px-1 py-2.5 font-primary text-2xl font-semibold transition-colors duration-150 ${
                       isActive
                         ? "text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]"
                         : "text-zinc-400 hover:text-white"
@@ -325,24 +577,65 @@ function Navbar() {
                 )
               })}
 
-              {/* สมัครใช้งาน */}
-              <Link
-                href="/register"
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-xl font-medium text-zinc-400 hover:text-white py-2 px-1 transition-colors block"
-              >
-                สมัครใช้งาน
-              </Link>
+              {authStatus === "unauthenticated" && (
+                <Link
+                  href="/register"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block px-1 py-2 font-primary text-xl font-medium text-zinc-400 transition-colors hover:text-white"
+                >
+                  สมัครใช้งาน
+                </Link>
+              )}
             </div>
 
-            {/* ปุ่มเข้าสู่ระบบสีขาว เต็มความกว้าง (สไตล์ปุ่ม Download สีขาวของ Supaste) */}
-            <Link
-              href="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full bg-white text-black py-4 px-6 rounded-full font-bold text-base shadow-xl text-center flex items-center justify-center gap-2 hover:bg-zinc-200 active:scale-98 transition-all"
-            >
-              เข้าสู่ระบบ
-            </Link>
+            {authStatus === "authenticated" && currentUser ? (
+              <div className="space-y-3 border-t border-white/10 pt-4">
+                <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-3.5 py-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-button-primary text-white">
+                    <User className="size-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-primary text-sm font-semibold text-white">
+                      {currentUser.full_name}
+                    </p>
+                    <p className="truncate font-secondary text-xs text-zinc-400">
+                      @{currentUser.username} · {getUserRoleLabel(currentUser.role)}
+                    </p>
+                  </div>
+                </div>
+
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-yellow px-6 py-3.5 font-primary text-base font-bold text-slate-950 shadow-md transition-all hover:bg-gold-500 active:scale-[0.98]"
+                >
+                  <UserCog className="size-5" aria-hidden="true" />
+                  <span>จัดการโปรไฟล์</span>
+                </Link>
+
+                <button
+                  type="button"
+                  disabled={isLoggingOut}
+                  onClick={() => void handleLogout()}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-red-400/30 bg-destructive/90 px-6 py-3.5 font-primary text-base font-semibold text-white transition-all hover:bg-destructive active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60"
+                >
+                  {isLoggingOut ? (
+                    <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <LogOut className="size-5" aria-hidden="true" />
+                  )}
+                  <span>{isLoggingOut ? "กำลังออกจากระบบ..." : "ออกจากระบบ"}</span>
+                </button>
+              </div>
+            ) : authStatus === "unauthenticated" ? (
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-6 py-4 text-center font-primary text-base font-bold text-black shadow-xl transition-all hover:bg-zinc-200 active:scale-[0.98]"
+              >
+                เข้าสู่ระบบ
+              </Link>
+            ) : null}
           </div>
         </nav>
       </header>

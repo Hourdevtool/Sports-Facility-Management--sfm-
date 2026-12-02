@@ -1,6 +1,7 @@
 import "server-only";
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
-import type { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import type { NextRequest, NextResponse } from "next/server";
 import { tb_users } from "@/db/schema/users";
 import type { SessionPayload } from "@/types/auth";
 
@@ -84,4 +85,21 @@ export function clearSessionCookie(res: NextResponse): void {
     path: "/",
     maxAge: 0,
   });
+}
+
+// อ่านและตรวจ Session จาก NextRequest (ใช้ใน Route Handler)
+export async function getSessionFromRequest(
+  req: NextRequest
+): Promise<SessionPayload | null> {
+  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+  return verifySession(token);
+}
+
+// อ่านและตรวจ Session จาก Server Component
+export async function getServerSession(): Promise<SessionPayload | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+  return verifySession(token);
 }

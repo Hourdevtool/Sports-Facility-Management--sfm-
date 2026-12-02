@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T22:51:30+07:00",
+  "title": "Design System: SFM (Sports Facility Management)",
+  "extensions": {
+    "colorMeta": {
+      "brand-blue": {
+        "role": "primary",
+        "displayName": "Brand Blue",
+        "canonical": "#2563EB",
+        "tonalRamp": ["#172554", "#1e3a8a", "#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#dbeafe"]
+      },
+      "button-primary": {
+        "role": "primary",
+        "displayName": "Button Primary Blue",
+        "canonical": "#3C55D0",
+        "tonalRamp": ["#172159", "#21307d", "#2c40a3", "#3c55d0", "#556de0", "#7c8feb", "#aab7f3", "#e5e7f0"]
+      },
+      "deep-navy": {
+        "role": "primary",
+        "displayName": "Deep Navy",
+        "canonical": "#262873",
+        "tonalRamp": ["#101136", "#161942", "#1e205c", "#262873", "#383b96", "#585cb5", "#8a8ed1", "#e5e7f0"]
+      },
+      "brand-yellow": {
+        "role": "secondary",
+        "displayName": "Brand Yellow",
+        "canonical": "#FDD60A",
+        "tonalRamp": ["#3d2b02", "#664b03", "#8c6a00", "#b89300", "#e5c100", "#fdd60a", "#f9ebb3", "#fefcf3"]
+      },
+      "gold-500": {
+        "role": "secondary",
+        "displayName": "Gold1",
+        "canonical": "#e5c100",
+        "tonalRamp": ["#3d2b02", "#664b03", "#8c6a00", "#b89300", "#e5c100", "#f0cb53", "#f9ebb3", "#fefcf3"]
+      },
+      "surface-white": {
+        "role": "neutral",
+        "displayName": "Surface White",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#0f172a", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#ffffff"]
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "#0f172a",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+      },
+      "destructive": {
+        "role": "neutral",
+        "displayName": "Destructive Crimson",
+        "canonical": "#991b1b",
+        "tonalRamp": ["#450a0a", "#7f1d1d", "#991b1b", "#b91c1c", "#dc2626", "#ef4444", "#fca5a5", "#fef2f2"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "KPI stat numbers and page-level hero headings." },
+      "headline": { "displayName": "Headline", "purpose": "Primary section headings across pages." },
+      "title": { "displayName": "Title", "purpose": "Card titles and form group headings." },
+      "body": { "displayName": "Body", "purpose": "General Thai body copy, descriptions, and form helper text." },
+      "label": { "displayName": "Label", "purpose": "Form labels, units, badges, and button text." }
+    },
+    "shadows": [
+      {
+        "name": "card-subtle",
+        "value": "0 4px 24px rgba(0, 0, 0, 0.05)",
+        "purpose": "Minimal ambient separation for white cards on white surfaces when needed."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ui-standard",
+        "value": "200ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Crisp micro-interactions for buttons, cards, and input focus states."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main call-to-action button in Brand Yellow with high-contrast black text.",
+      "html": "<button class=\"ds-btn-primary\">บันทึกข้อมูล</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 8px 16px; border-radius: 10px; border: 1px solid transparent; background: var(--color-brand-yellow, #FDD60A); color: #000000; font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: filter 0.2s, transform 0.2s, box-shadow 0.2s; } .ds-btn-primary:hover { filter: brightness(0.95); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary action button in deep cobalt blue with white text.",
+      "html": "<button class=\"ds-btn-secondary\">เปลี่ยนรหัสผ่าน</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 8px 16px; border-radius: 10px; border: 1px solid transparent; background: var(--color-button-primary, #3C55D0); color: #ffffff; font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: filter 0.2s, transform 0.2s, box-shadow 0.2s; } .ds-btn-secondary:hover { filter: brightness(1.1); } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Neutral bordered button for cancel or secondary navigation actions.",
+      "html": "<button class=\"ds-btn-outline\">ยกเลิก</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border, #e2e8f0); background: var(--background, #ffffff); color: var(--foreground, #0f172a); font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 0.2s, transform 0.2s, box-shadow 0.2s; } .ds-btn-outline:hover { background: var(--muted, #f1f5f9); } .ds-btn-outline:active { transform: scale(0.98); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "High-emphasis red button for delete or irreversible actions.",
+      "html": "<button class=\"ds-btn-destructive\">ลบบัญชี</button>",
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 8px 16px; border-radius: 10px; border: 1px solid transparent; background: var(--destructive, #991b1b); color: #ffffff; font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s; } .ds-btn-destructive:hover { opacity: 0.9; } .ds-btn-destructive:active { transform: scale(0.98); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(153, 27, 27, 0.25); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "44px accessible form input with soft neutral fill and crisp blue focus ring.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"กรอกชื่อ-นามสกุล\" />",
+      "css": ".ds-input { display: flex; width: 100%; height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid rgba(226, 232, 240, 0.8); background: rgba(241, 245, 249, 0.85); color: #0f172a; font-family: var(--font-secondary, 'Anuphan', sans-serif); font-size: 14px; outline: none; transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s; } .ds-input::placeholder { color: #475569; } .ds-input:hover { border-color: #cbd5e1; } .ds-input:focus-visible { background: #ffffff; border-color: var(--color-brand-blue, #2563EB); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }"
+    },
+    {
+      "name": "Standard Card",
+      "kind": "card",
+      "refersTo": "card-default",
+      "description": "Clean white container with crisp 1px border and subtle ambient separation.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">ข้อมูลส่วนตัว</div><div class=\"ds-card-body\">จัดการชื่อ เบอร์โทรศัพท์ และรหัสผ่านของคุณ</div></div>",
+      "css": ".ds-card { display: flex; flex-direction: column; gap: 8px; padding: 24px; border-radius: 22px; border: 1px solid #f1f5f9; background: #ffffff; color: #0f172a; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.05); font-family: var(--font-secondary, 'Anuphan', sans-serif); } .ds-card-title { font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 18px; font-weight: 700; color: #0f172a; } .ds-card-body { font-size: 14px; color: #64748b; line-height: 1.6; }"
+    },
+    {
+      "name": "Dark Top Navbar Pill",
+      "kind": "nav",
+      "description": "Floating dark navigation bar surface with high-contrast pill link.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav-brand\">SFM</span><a class=\"ds-nav-link\" href=\"#\">หน้าหลัก</a></nav>",
+      "css": ".ds-nav { display: inline-flex; align-items: center; gap: 16px; padding: 8px 20px; border-radius: 9999px; background: #0a0a0a; color: #ffffff; font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); } .ds-nav-brand { font-weight: 700; font-size: 15px; color: var(--color-brand-yellow, #FDD60A); } .ds-nav-link { font-size: 14px; color: #ffffff; text-decoration: none; padding: 6px 12px; border-radius: 9999px; transition: background-color 0.2s; } .ds-nav-link:hover { background: rgba(255, 255, 255, 0.12); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Community Civic Club",
+    "overview": "SFM ออกแบบภายใต้บุคลิกของสโมสรกีฬาชุมชนยุคใหม่ที่อบอุ่น น่าเชื่อถือ และเปิดกว้างสำหรับทุกคน ตั้งแต่เยาวชน นักกีฬา โค้ช เจ้าหน้าที่สนาม ไปจนถึงผู้สูงอายุในชุมชน พื้นที่หน้าจอให้ความสำคัญกับความสะอาดตา ความคมชัดของตัวอักษรภาษาไทย และลำดับความสำคัญที่มองปราดเดียวเข้าใจได้ทันที\n\nระบบเลือกใช้ความแบนเรียบคมชัด (Flat Crisp) แยกชั้นของเนื้อหาด้วยสีพื้นและเส้นขอบที่ชัดเจนแทนการใช้เงาฟุ้งหนักๆ หรือเอฟเฟกต์กระจกเบลอซ้อนกัน องค์ประกอบโต้ตอบถูกออกแบบให้ชัดเจน กดง่าย เป็นมิตร (Clear & Tactile) ด้วยปุ่มขอบมนพอดีมือ ช่องกรอกข้อมูลขนาดใหญ่ และข้อความภาษาไทยที่ตรงไปตรงมา",
+    "keyCharacteristics": [
+      "พื้นผิวขาวสะอาดตา แยกขอบเขตการ์ดและฟอร์มด้วยเส้นขอบคมชัดมากกว่าเงาหนา",
+      "คู่สีน้ำเงินกรมท่า-น้ำเงินสดและเหลืองทองที่ให้คอนทราสต์สูง อ่านสบายตาทุกช่วงวัย",
+      "ปุ่มและช่องกรอกขนาดกดง่ายบนมือถือ (44px สำหรับช่องกรอก และ 37px–44px สำหรับปุ่ม)",
+      "ไอคอนจาก lucide-react เพียงชุดเดียว ไม่ใช้ภาพตกแต่งหรืออีโมจิฟุ่มเฟือย"
+    ],
+    "rules": [
+      {
+        "name": "The Yellow-On-Dark-Text Rule",
+        "body": "ห้ามวางตัวอักษรสีขาวบนพื้นสีเหลืองหรือสีทอง (brand-yellow, brand-card-yellow, gold-400, gold-500) โดยเด็ดขาด ต้องใช้ตัวอักษรสีดำ (#000000) หรือ gold-900 (#3d2b02) เท่านั้นเพื่อคงระดับคอนทราสต์ WCAG AA สำหรับผู้ใช้ทุกวัย",
+        "section": "colors"
+      },
+      {
+        "name": "The Thai Role Pairing Rule",
+        "body": "ใช้ Bai Jamjuree (font-primary) กับหัวข้อ ปุ่ม และตัวเลขสำคัญเสมอ และใช้ Anuphan (font-secondary) กับป้ายกำกับฟอร์ม คำอธิบาย และเนื้อหายาวเพื่อให้ตัวอักษรไทยอ่านสบายตาไม่แน่นจนเกินไป",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "พื้นผิวและกล่องข้อมูลต้องแบนเรียบและแยกชั้นด้วยเส้นขอบหรือสีพื้นเป็นหลัก ห้ามซ้อนการ์ดหลายชั้นพร้อมเงาฟุ้งหรือใช้พื้นหลังกระจกเบลอ (Glassmorphism)",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do ใช้ไอคอนจาก lucide-react เท่านั้น และใส่ aria-label ภาษาไทยที่สื่อความหมายให้ปุ่มที่มีแต่ไอคอนทุกปุ่ม",
+      "Do แยกชั้นข้อมูลด้วยสีพื้นอ่อน (#f1f5f9, #fefcf3) และเส้นขอบคมชัด (#e2e8f0) ตามแนวทาง Flat Crisp",
+      "Do เขียนข้อความป้ายกำกับ ปุ่ม และคำแจ้งเตือนเป็นภาษาไทยที่สุภาพ เป็นธรรมชาติ และเข้าใจง่ายสำหรับคนทุกวัย",
+      "Do คงขนาดพื้นที่กดขั้นต่ำที่ใช้งานสะดวกบนมือถือ (37px–44px) และเคารพ prefers-reduced-motion"
+    ],
+    "donts": [
+      "Don't ใช้ gradient สีฉูดฉาดหรือพื้นหลังแบบ Glassmorphism เบลอซ้อนหลายชั้น",
+      "Don't ใส่อีโมจิหรือไอคอนตกแต่งฟุ่มเฟือยที่ไม่ช่วยอธิบายการทำงานของระบบ",
+      "Don't ซ้อนการ์ดหลายชั้นร่วมกับเงาฟุ้งหนักๆ จนทำให้หน้าจอดูรกและล้าสายตา",
+      "Don't ใช้ภาษาราชการที่แข็งเกินจำเป็นหรือคำแปลตรงตัวจากภาษาอังกฤษบนปุ่มและข้อความแจ้งเตือน"
+    ]
+  }
+}

@@ -24,6 +24,27 @@ export type AuthUserDTO = {
   readonly role: UserRole;
 };
 
+// ข้อมูลโปรไฟล์ผู้ใช้สำหรับหน้า /profile และ /api/me
+export type UserProfileDTO = {
+  readonly user_id: string;
+  readonly username: string;
+  readonly full_name: string;
+  readonly phone_number: string;
+  readonly role: UserRole;
+  readonly status: boolean;
+  readonly created_at: string | null;
+};
+
+export type UpdateProfileInput = {
+  readonly fullName: string;
+  readonly phoneNumber: string;
+};
+
+export type ChangePasswordInput = {
+  readonly currentPassword: string;
+  readonly newPassword: string;
+};
+
 // ผลลัพธ์มาตรฐานของ Service
 export type ServiceResult<T> =
   | { readonly ok: true; readonly data: T }
