@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Loader2, LogOut, RefreshCw } from "lucide-react";
+import { AlertCircle, Loader2, LogOut, RefreshCw, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/app/components/ui/Button";
 import {
@@ -10,7 +10,10 @@ import {
   type ProfileFormErrors,
   type ProfileFormValues,
 } from "@/app/components/profile/ProfileDetailsForm";
-import { ProfileIdentityHeader } from "@/app/components/profile/ProfileIdentityHeader";
+import {
+  ProfileIdentityHeader,
+  ProfilePageHeader,
+} from "@/app/components/profile/ProfileIdentityHeader";
 import {
   ProfilePasswordForm,
   type PasswordFormErrors,
@@ -110,7 +113,7 @@ function validatePasswordValues(
   } else if (values.newPassword.length < 8) {
     errors.newPassword = "รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัวอักษร";
   } else if (values.newPassword.length > 72) {
-    errors.newPassword = "รหัสผ่านใหม่ต้องไม่เกิน 72 ตัวอักษร";
+    errors.newPassword = "รหัสผ่านใหม่ยาวเกินกำหนด กรุณาตั้งให้สั้นลง";
   } else if (values.newPassword === values.currentPassword) {
     errors.newPassword = "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านปัจจุบัน";
   }
@@ -128,40 +131,48 @@ function ProfileSkeleton() {
   return (
     <div
       role="status"
-      className="space-y-6"
+      className="space-y-8"
       aria-busy="true"
       aria-label="กำลังโหลดข้อมูลโปรไฟล์"
     >
-      <div className="space-y-4">
-        <div className="space-y-2">
-          <div className="h-4 w-24 animate-pulse rounded bg-slate-200 motion-reduce:animate-none" />
-          <div className="h-8 w-44 animate-pulse rounded-lg bg-slate-200 motion-reduce:animate-none" />
-        </div>
+      <div className="space-y-3 border-b border-slate-200 pb-6">
+        <div className="h-4 w-24 animate-pulse rounded bg-slate-200 motion-reduce:animate-none" />
+        <div className="h-8 w-44 animate-pulse rounded-lg bg-slate-200 motion-reduce:animate-none" />
+      </div>
 
-        <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-          <div className="h-[104px] w-full animate-pulse bg-card/90 motion-reduce:animate-none" />
-          <div className="grid grid-cols-1 gap-4 border-t border-slate-200 bg-slate-50 p-5 sm:grid-cols-3">
-            <div className="h-10 animate-pulse rounded-lg bg-slate-200/70 motion-reduce:animate-none" />
-            <div className="h-10 animate-pulse rounded-lg bg-slate-200/70 motion-reduce:animate-none" />
-            <div className="h-10 animate-pulse rounded-lg bg-slate-200/70 motion-reduce:animate-none" />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[340px_1fr] lg:items-start lg:gap-12">
+        <div className="space-y-4">
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <div className="h-[104px] w-full animate-pulse bg-navy-surface/90 motion-reduce:animate-none" />
+            <div className="space-y-3 border-t border-slate-200 bg-slate-50 p-5">
+              <div className="h-10 animate-pulse rounded-md bg-slate-200/70 motion-reduce:animate-none" />
+              <div className="h-10 animate-pulse rounded-md bg-slate-200/70 motion-reduce:animate-none" />
+            </div>
+          </div>
+          <div className="flex gap-2 lg:hidden">
+            <div className="h-10 w-24 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
+            <div className="h-10 w-28 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
+            <div className="h-10 w-24 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
           </div>
         </div>
-      </div>
 
-      <div className="space-y-5 rounded-[22px] border border-slate-200 bg-white p-6">
-        <div className="h-6 w-48 animate-pulse rounded bg-slate-200 motion-reduce:animate-none" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="h-12 animate-pulse rounded-[12px] bg-slate-100 motion-reduce:animate-none" />
-          <div className="h-12 animate-pulse rounded-[12px] bg-slate-100 motion-reduce:animate-none" />
-        </div>
-      </div>
+        <div className="space-y-8">
+          <div className="space-y-5">
+            <div className="h-6 w-48 animate-pulse rounded bg-slate-200 motion-reduce:animate-none" />
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="h-11 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none" />
+              <div className="h-11 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none" />
+            </div>
+          </div>
 
-      <div className="space-y-5 rounded-[22px] border border-slate-200 bg-white p-6">
-        <div className="h-6 w-40 animate-pulse rounded bg-slate-200 motion-reduce:animate-none" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="h-12 animate-pulse rounded-[12px] bg-slate-100 motion-reduce:animate-none sm:col-span-2 lg:col-span-1" />
-          <div className="h-12 animate-pulse rounded-[12px] bg-slate-100 motion-reduce:animate-none" />
-          <div className="h-12 animate-pulse rounded-[12px] bg-slate-100 motion-reduce:animate-none" />
+          <div className="space-y-5 border-t border-slate-200 pt-8">
+            <div className="h-6 w-40 animate-pulse rounded bg-slate-200 motion-reduce:animate-none" />
+            <div className="h-11 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none" />
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="h-11 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none" />
+              <div className="h-11 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none" />
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -175,7 +186,12 @@ export function ProfileWorkspace() {
   const [loadError, setLoadError] = React.useState<string>("");
   const [reloadKey, setReloadKey] = React.useState<number>(0);
   const [user, setUser] = React.useState<UserProfileDTO | null>(null);
+  const [confirmingLogout, setConfirmingLogout] = React.useState<boolean>(false);
   const [isLoggingOut, setIsLoggingOut] = React.useState<boolean>(false);
+
+  const cancelLogoutRef = React.useRef<HTMLButtonElement>(null);
+  const logoutTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const hasOpenedLogoutConfirmRef = React.useRef<boolean>(false);
 
   const [profileValues, setProfileValues] = React.useState<ProfileFormValues>({
     fullName: "",
@@ -186,6 +202,8 @@ export function ProfileWorkspace() {
   );
   const [profileSuccess, setProfileSuccess] = React.useState<string>("");
   const [isSavingProfile, setIsSavingProfile] = React.useState<boolean>(false);
+  const [profileErrorFocusKey, setProfileErrorFocusKey] =
+    React.useState<number>(0);
 
   const [passwordValues, setPasswordValues] =
     React.useState<PasswordFormValues>({
@@ -199,6 +217,29 @@ export function ProfileWorkspace() {
   const [isSavingPassword, setIsSavingPassword] =
     React.useState<boolean>(false);
   const [passwordResetCount, setPasswordResetCount] = React.useState<number>(0);
+  const [passwordErrorFocusKey, setPasswordErrorFocusKey] =
+    React.useState<number>(0);
+
+  React.useEffect(() => {
+    if (confirmingLogout) {
+      hasOpenedLogoutConfirmRef.current = true;
+      cancelLogoutRef.current?.focus();
+    } else if (hasOpenedLogoutConfirmRef.current) {
+      hasOpenedLogoutConfirmRef.current = false;
+      logoutTriggerRef.current?.focus();
+    }
+  }, [confirmingLogout]);
+
+  React.useEffect(() => {
+    if (!confirmingLogout) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isLoggingOut) {
+        setConfirmingLogout(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [confirmingLogout, isLoggingOut]);
 
   const handleRetryLoad = () => {
     setLoadState("loading");
@@ -266,6 +307,22 @@ export function ProfileWorkspace() {
     (profileValues.fullName.trim() !== user.full_name ||
       normalizePhone(profileValues.phoneNumber) !== user.phone_number);
 
+  const hasPasswordInput =
+    passwordValues.currentPassword.length > 0 ||
+    passwordValues.newPassword.length > 0 ||
+    passwordValues.confirmPassword.length > 0;
+
+  const hasUnsavedChanges = isProfileDirty || hasPasswordInput;
+
+  React.useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
   const handleProfileFieldChange =
     (field: keyof ProfileFormValues) =>
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -297,12 +354,13 @@ export function ProfileWorkspace() {
     event: React.FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
-    if (!user) return;
+    if (!user || !user.status) return;
 
     const validationErrors = validateProfileValues(profileValues);
     if (Object.keys(validationErrors).length > 0) {
       setProfileErrors(validationErrors);
       setProfileSuccess("");
+      setProfileErrorFocusKey((prev) => prev + 1);
       return;
     }
 
@@ -340,6 +398,7 @@ export function ProfileWorkspace() {
             "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่"
           ),
         });
+        setProfileErrorFocusKey((prev) => prev + 1);
         return;
       }
 
@@ -355,6 +414,7 @@ export function ProfileWorkspace() {
       setProfileErrors({
         form: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง",
       });
+      setProfileErrorFocusKey((prev) => prev + 1);
     } finally {
       setIsSavingProfile(false);
     }
@@ -377,15 +437,28 @@ export function ProfileWorkspace() {
       }
     };
 
+  const handleResetPassword = () => {
+    setPasswordValues({
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
+    });
+    setPasswordErrors({});
+    setPasswordSuccess("");
+    setPasswordResetCount((prev) => prev + 1);
+  };
+
   const handlePasswordSubmit = async (
     event: React.FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
+    if (!user || !user.status) return;
 
     const validationErrors = validatePasswordValues(passwordValues);
     if (Object.keys(validationErrors).length > 0) {
       setPasswordErrors(validationErrors);
       setPasswordSuccess("");
+      setPasswordErrorFocusKey((prev) => prev + 1);
       return;
     }
 
@@ -423,6 +496,7 @@ export function ProfileWorkspace() {
             "ไม่สามารถเปลี่ยนรหัสผ่านได้ กรุณาลองใหม่"
           ),
         });
+        setPasswordErrorFocusKey((prev) => prev + 1);
         return;
       }
 
@@ -437,6 +511,7 @@ export function ProfileWorkspace() {
       setPasswordErrors({
         form: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง",
       });
+      setPasswordErrorFocusKey((prev) => prev + 1);
     } finally {
       setIsSavingPassword(false);
     }
@@ -461,7 +536,10 @@ export function ProfileWorkspace() {
 
   if (loadState === "unauthenticated") {
     return (
-      <div className="flex flex-col items-center justify-center rounded-[22px] border border-slate-200 bg-white px-6 py-16 text-center shadow-[0_4px_24px_rgba(0,0,0,0.05)]">
+      <div
+        role="status"
+        className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-white px-6 py-16 text-center"
+      >
         <Loader2
           className="size-7 animate-spin text-brand-blue"
           aria-hidden="true"
@@ -475,7 +553,7 @@ export function ProfileWorkspace() {
 
   if (loadState === "error" || !user) {
     return (
-      <div className="space-y-4 rounded-[22px] border border-slate-200 bg-white p-6 shadow-[0_4px_24px_rgba(0,0,0,0.05)] sm:p-8">
+      <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
         <div className="flex items-start gap-3">
           <AlertCircle
             className="mt-0.5 size-5 shrink-0 text-destructive"
@@ -493,8 +571,8 @@ export function ProfileWorkspace() {
         <Button
           type="button"
           variant="secondary"
-          size="auto"
           onClick={handleRetryLoad}
+          className="h-11 rounded-md px-5"
         >
           <RefreshCw className="size-4" aria-hidden="true" />
           <span>ลองโหลดใหม่อีกครั้ง</span>
@@ -503,68 +581,151 @@ export function ProfileWorkspace() {
     );
   }
 
+  const isAccountSuspended = !user.status;
+
   return (
-    <div className="space-y-6">
-      <ProfileIdentityHeader user={user} />
+    <div className="space-y-8">
+      <ProfilePageHeader isDirty={hasUnsavedChanges} />
 
-      <ProfileDetailsForm
-        values={profileValues}
-        errors={profileErrors}
-        successMessage={profileSuccess}
-        isDirty={isProfileDirty}
-        isSaving={isSavingProfile}
-        onFieldChange={handleProfileFieldChange}
-        onReset={handleResetProfile}
-        onSubmit={handleProfileSubmit}
-      />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[340px_1fr] lg:items-start lg:gap-12">
+        <ProfileIdentityHeader user={user} />
 
-      <ProfilePasswordForm
-        values={passwordValues}
-        errors={passwordErrors}
-        successMessage={passwordSuccess}
-        isSaving={isSavingPassword}
-        resetSignal={passwordResetCount}
-        onFieldChange={handlePasswordFieldChange}
-        onSubmit={handlePasswordSubmit}
-      />
+        <div className="space-y-8">
+          {isAccountSuspended ? (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50/80 p-4 font-secondary text-sm text-red-900"
+            >
+              <TriangleAlert
+                className="mt-0.5 size-4 shrink-0 text-destructive"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-semibold">
+                  บัญชีนี้ถูกระงับการใช้งานชั่วคราว
+                </p>
+                <p className="mt-0.5 text-red-800">
+                  ระบบปิดการแก้ไขข้อมูลส่วนตัวและรหัสผ่านชั่วคราว กรุณาติดต่อเจ้าหน้าที่ดูแลสนามหรือผู้ดูแลระบบเพื่อขอเปิดใช้งานบัญชี
+                </p>
+              </div>
+            </div>
+          ) : null}
 
-      {/* Account Session & Sign-Out Strip */}
-      <section
-        aria-labelledby="profile-session-heading"
-        className="flex flex-col gap-4 rounded-[18px] border border-slate-200 bg-slate-50/85 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7"
-      >
-        <div>
-          <h2
-            id="profile-session-heading"
-            className="font-primary text-base font-bold text-slate-900"
+          <ProfileDetailsForm
+            values={profileValues}
+            errors={profileErrors}
+            successMessage={profileSuccess}
+            isDirty={isProfileDirty}
+            isSaving={isSavingProfile}
+            isAccountSuspended={isAccountSuspended}
+            errorFocusKey={profileErrorFocusKey}
+            onFieldChange={handleProfileFieldChange}
+            onReset={handleResetProfile}
+            onSubmit={handleProfileSubmit}
+          />
+
+          <ProfilePasswordForm
+            values={passwordValues}
+            errors={passwordErrors}
+            successMessage={passwordSuccess}
+            isSaving={isSavingPassword}
+            isAccountSuspended={isAccountSuspended}
+            resetSignal={passwordResetCount}
+            errorFocusKey={passwordErrorFocusKey}
+            onFieldChange={handlePasswordFieldChange}
+            onReset={handleResetPassword}
+            onSubmit={handlePasswordSubmit}
+          />
+
+          {/* Account Session & Inline Sign-Out Confirmation */}
+          <section
+            aria-labelledby="profile-session-heading"
+            className="border-t border-slate-200 pt-8"
           >
-            ออกจากระบบบนอุปกรณ์นี้
-          </h2>
-          <p className="mt-1 font-secondary text-sm text-slate-500">
-            สิ้นสุดเซสชันการใช้งานปัจจุบัน หากใช้งานบนอุปกรณ์สาธารณะควรออกจากระบบทุกครั้ง
-          </p>
-        </div>
+            {confirmingLogout ? (
+              <div
+                role="alert"
+                className="flex flex-col gap-4 rounded-lg border border-red-200 bg-red-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+              >
+                <div>
+                  <h2
+                    id="profile-session-heading"
+                    className="scroll-mt-28 font-primary text-xl font-bold tracking-tight text-slate-900"
+                  >
+                    ต้องการออกจากระบบบนอุปกรณ์นี้ใช่หรือไม่?
+                  </h2>
+                  <p className="mt-1 font-secondary text-sm text-slate-600">
+                    {hasUnsavedChanges
+                      ? "คุณมีข้อมูลที่ยังไม่ได้บันทึก และการออกจากระบบจะทำให้ข้อมูลที่กรอกค้างไว้หายไป"
+                      : "หากออกจากระบบแล้ว จะต้องเข้าสู่ระบบใหม่อีกครั้งเมื่อใช้งานครั้งถัดไป"}
+                  </p>
+                </div>
 
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={isLoggingOut}
-          onClick={() => void handleLogout()}
-          className="h-11 w-full shrink-0 px-5 sm:w-auto"
-        >
-          {isLoggingOut ? (
-            <>
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              <span>กำลังออกจากระบบ...</span>
-            </>
-          ) : (
-            <>
-              <LogOut className="size-4" aria-hidden="true" />
-              <span>ออกจากระบบ</span>
-            </>
-          )}
-        </Button>
-      </section>
+                <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:shrink-0 sm:items-center">
+                  <Button
+                    ref={cancelLogoutRef}
+                    type="button"
+                    variant="outline"
+                    disabled={isLoggingOut}
+                    onClick={() => setConfirmingLogout(false)}
+                    className="h-11 w-full rounded-md px-4 sm:w-auto"
+                  >
+                    ยกเลิก
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={isLoggingOut}
+                    onClick={() => void handleLogout()}
+                    className="h-11 w-full rounded-md px-5 sm:w-auto"
+                  >
+                    {isLoggingOut ? (
+                      <>
+                        <Loader2
+                          className="size-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>กำลังออกจากระบบ...</span>
+                      </>
+                    ) : (
+                      <>
+                        <LogOut className="size-4" aria-hidden="true" />
+                        <span>ยืนยันออกจากระบบ</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2
+                    id="profile-session-heading"
+                    className="scroll-mt-28 font-primary text-xl font-bold tracking-tight text-slate-900"
+                  >
+                    ออกจากระบบบนอุปกรณ์นี้
+                  </h2>
+                  <p className="mt-1 font-secondary text-sm text-slate-600">
+                    ออกจากระบบบนอุปกรณ์นี้ทันที หากใช้งานบนเครื่องสาธารณะหรือเครื่องร่วมกับผู้อื่น ควรออกจากระบบทุกครั้ง
+                  </p>
+                </div>
+
+                <Button
+                  ref={logoutTriggerRef}
+                  type="button"
+                  variant="destructive"
+                  disabled={isLoggingOut}
+                  onClick={() => setConfirmingLogout(true)}
+                  className="h-11 w-full shrink-0 rounded-md px-5 sm:w-auto"
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  <span>ออกจากระบบ</span>
+                </Button>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
