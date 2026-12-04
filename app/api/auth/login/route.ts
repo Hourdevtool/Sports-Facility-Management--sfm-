@@ -1,6 +1,6 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { setSessionCookie } from "@/lib/auth/session";
-
+import { resolvePostLoginRedirect } from "@/lib/auth/access";
 import {
   getClientIp,
   isTrustedOrigin,
@@ -11,10 +11,8 @@ import {
 import { checkRateLimit } from "@/lib/rate-limit";
 import { loginUser } from "@/services/auth";
 
-
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
-
     if (!isTrustedOrigin(req)) {
       return jsonError("คำขอไม่ได้มาจากแหล่งที่อนุญาต", 403);
     }
@@ -26,7 +24,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return jsonError(
         "ส่งคำขอถี่เกินไป กรุณารอสักครู่",
         429,
-        ipLimit.retryAfterSeconds
+        ipLimit.retryAfterSeconds,
       );
     }
 
@@ -40,8 +38,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!result.ok) {
       return jsonError(result.message, result.status, result.retryAfterSeconds);
     }
-    // 5. ตอบกลับพร้อมแนบ HttpOnly Cookie
-    const res = jsonOk({ user: result.data.user }, 200);
+    // 5. ตอบกลับพร้อมแนบ HttpOnly Cookie และปลายทางหลังล็อกอินที่ผ่านการตรวจสิทธิ์แล้ว
+    const rawNext =
+      typeof body.data === "object" && body.data !== null
+        ? (body.data as Record<string, unknown>).next
+        : undefined;
+    const redirectTo = resolvePostLoginRedirect(result.data.user.role, rawNext);
+    const res = jsonOk({ user: result.data.user, redirectTo }, 200);
     setSessionCookie(res, result.data.token);
     return res;
   } catch (error: unknown) {
