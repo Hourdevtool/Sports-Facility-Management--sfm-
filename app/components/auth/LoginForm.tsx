@@ -25,11 +25,13 @@ interface LoginFormErrors {
 }
 
 interface LoginApiResponse {
+  ok?: boolean;
   message?: string;
   error?: string;
-  redirectTo?: string;
+  data?: {
+    redirectTo?: string;
+  };
 }
-
 export interface LoginFormProps {
   className?: string;
   onSuccess?: () => void;
@@ -51,8 +53,7 @@ function validateLoginValues(values: LoginFormValues): LoginFormErrors {
       errors.identifier = "รูปแบบเบอร์โทรศัพท์ไม่ถูกต้อง";
     }
   } else if (!USERNAME_PATTERN.test(trimmedIdentifier)) {
-    errors.identifier =
-      "ชื่อผู้ใช้ต้องมี 3–32 ตัวอักษร (a-z, 0-9, ., _, -)";
+    errors.identifier = "ชื่อผู้ใช้ต้องมี 3–32 ตัวอักษร (a-z, 0-9, ., _, -)";
   }
 
   if (!values.password) {
@@ -80,12 +81,16 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 
   const handleIdentifierChange = (
-    event: React.ChangeEvent<HTMLInputElement>
+    event: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const nextValue = event.target.value;
     setValues((prev) => ({ ...prev, identifier: nextValue }));
     if (errors.identifier || errors.form) {
-      setErrors((prev) => ({ ...prev, identifier: undefined, form: undefined }));
+      setErrors((prev) => ({
+        ...prev,
+        identifier: undefined,
+        form: undefined,
+      }));
     }
   };
 
@@ -114,6 +119,7 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
     setIsSubmitting(true);
 
     try {
+      const nextParam = new URLSearchParams(window.location.search).get("next");
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: {
@@ -123,6 +129,7 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
           identifier: values.identifier.trim(),
           password: values.password,
           rememberMe: values.rememberMe,
+          ...(nextParam ? { next: nextParam } : {}),
         }),
       });
 
@@ -149,7 +156,7 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
       if (onSuccess) {
         onSuccess();
       } else {
-        router.push(data?.redirectTo ?? "/");
+        router.replace(data?.data?.redirectTo ?? "/");
         router.refresh();
       }
     } catch {
