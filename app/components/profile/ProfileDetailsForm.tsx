@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, Loader2, RotateCcw } from "lucide-react";
 
 import { Button } from "@/app/components/ui/Button";
 import { Input } from "@/app/components/ui/input";
@@ -15,13 +15,11 @@ export interface ProfileFormValues {
 export interface ProfileFormErrors {
   fullName?: string;
   phoneNumber?: string;
-  form?: string;
 }
 
 export interface ProfileDetailsFormProps {
   values: ProfileFormValues;
   errors: ProfileFormErrors;
-  successMessage: string;
   isDirty: boolean;
   isSaving: boolean;
   isAccountSuspended?: boolean;
@@ -36,7 +34,6 @@ export interface ProfileDetailsFormProps {
 export function ProfileDetailsForm({
   values,
   errors,
-  successMessage,
   isDirty,
   isSaving,
   isAccountSuspended = false,
@@ -53,7 +50,6 @@ export function ProfileDetailsForm({
 
   const fullNameRef = React.useRef<HTMLInputElement>(null);
   const phoneRef = React.useRef<HTMLInputElement>(null);
-  const formAlertRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     if (errorFocusKey === 0) return;
@@ -61,10 +57,8 @@ export function ProfileDetailsForm({
       fullNameRef.current?.focus();
     } else if (errors.phoneNumber) {
       phoneRef.current?.focus();
-    } else if (errors.form) {
-      formAlertRef.current?.focus();
     }
-  }, [errorFocusKey, errors.fullName, errors.phoneNumber, errors.form]);
+  }, [errorFocusKey, errors.fullName, errors.phoneNumber]);
 
   const handleResetClick = () => {
     onReset();
@@ -102,34 +96,6 @@ export function ProfileDetailsForm({
           </span>
         ) : null}
       </div>
-
-      {successMessage ? (
-        <div
-          role="status"
-          className="mt-5 flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 font-secondary text-sm text-emerald-900"
-        >
-          <CheckCircle2
-            className="mt-0.5 size-4 shrink-0 text-emerald-600"
-            aria-hidden="true"
-          />
-          <span>{successMessage}</span>
-        </div>
-      ) : null}
-
-      {errors.form ? (
-        <div
-          ref={formAlertRef}
-          tabIndex={-1}
-          role="alert"
-          className="mt-5 flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-red-50 px-4 py-3 font-secondary text-sm text-destructive outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
-        >
-          <AlertCircle
-            className="mt-0.5 size-4 shrink-0 text-destructive"
-            aria-hidden="true"
-          />
-          <span>{errors.form}</span>
-        </div>
-      ) : null}
 
       <form onSubmit={onSubmit} noValidate className="mt-6">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

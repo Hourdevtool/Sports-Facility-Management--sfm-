@@ -3,13 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 import { Button } from "@/app/components/ui/Button";
 import { Checkbox } from "@/app/components/ui/checkbox";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { notifyAuthChanged } from "@/lib/auth/client-events";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
 interface RegisterFormValues {
@@ -28,7 +29,6 @@ interface RegisterFormErrors {
   password?: string;
   confirmPassword?: string;
   acceptedTerms?: string;
-  form?: string;
 }
 
 interface RegisterApiResponse {
@@ -134,22 +134,20 @@ export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const nextValue = event.target.value;
       setValues((prev) => ({ ...prev, [field]: nextValue }));
-      if (errors[field] || errors.form) {
+      if (errors[field]) {
         setErrors((prev) => ({
           ...prev,
           [field]: undefined,
-          form: undefined,
         }));
       }
     };
 
   const handleTermsChange = (checked: boolean) => {
     setValues((prev) => ({ ...prev, acceptedTerms: checked }));
-    if (errors.acceptedTerms || errors.form) {
+    if (errors.acceptedTerms) {
       setErrors((prev) => ({
         ...prev,
         acceptedTerms: undefined,
-        form: undefined,
       }));
     }
   };
@@ -195,11 +193,12 @@ export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
           data?.error ??
           data?.message ??
           "ไม่สามารถสมัครใช้งานได้ในขณะนี้ กรุณาตรวจสอบข้อมูลแล้วลองใหม่";
-        setErrors({ form: serverMessage });
+        notify.error(serverMessage);
         return;
       }
 
       notifyAuthChanged();
+      notify.success("สมัครใช้งานสำเร็จ");
       if (onSuccess) {
         onSuccess();
       } else {
@@ -207,9 +206,7 @@ export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
         router.refresh();
       }
     } catch {
-      setErrors({
-        form: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง",
-      });
+      notify.error("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setIsSubmitting(false);
     }
@@ -225,19 +222,6 @@ export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
           กรอกข้อมูลให้ครบเพื่อเริ่มจองสนาม
         </p>
       </header>
-
-      {errors.form ? (
-        <div
-          role="alert"
-          className="mb-5 flex items-start gap-2.5 rounded-[12px] border border-destructive/20 bg-red-50/90 px-3.5 py-3 font-secondary text-sm text-destructive"
-        >
-          <AlertCircle
-            className="mt-0.5 size-4 shrink-0 text-destructive"
-            aria-hidden="true"
-          />
-          <span>{errors.form}</span>
-        </div>
-      ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {/* Full Name */}

@@ -8,6 +8,7 @@ import gsap from "gsap"
 import { Loader2, LogOut, User, UserCog } from "lucide-react"
 import { AUTH_CHANGED_EVENT, notifyAuthChanged } from "@/lib/auth/client-events"
 import { getUserRoleLabel } from "@/lib/auth/roles"
+import { notify } from "@/lib/notify"
 import type { UserProfileDTO } from "@/types/auth"
 import type { MenuItem } from "@/types/ui/MenuItem"
 
@@ -172,6 +173,7 @@ function Navbar() {
       setMobileMenuOpen(false)
       setIsLoggingOut(false)
       notifyAuthChanged()
+      notify.success("ออกจากระบบเรียบร้อยแล้ว")
       router.push("/")
       router.refresh()
     }

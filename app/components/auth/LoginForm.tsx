@@ -3,13 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 import { Button } from "@/app/components/ui/Button";
 import { Checkbox } from "@/app/components/ui/checkbox";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { notifyAuthChanged } from "@/lib/auth/client-events";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
 interface LoginFormValues {
@@ -21,7 +22,6 @@ interface LoginFormValues {
 interface LoginFormErrors {
   identifier?: string;
   password?: string;
-  form?: string;
 }
 
 interface LoginApiResponse {
@@ -85,11 +85,10 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
   ) => {
     const nextValue = event.target.value;
     setValues((prev) => ({ ...prev, identifier: nextValue }));
-    if (errors.identifier || errors.form) {
+    if (errors.identifier) {
       setErrors((prev) => ({
         ...prev,
         identifier: undefined,
-        form: undefined,
       }));
     }
   };
@@ -97,8 +96,8 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
   const handlePasswordChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const nextValue = event.target.value;
     setValues((prev) => ({ ...prev, password: nextValue }));
-    if (errors.password || errors.form) {
-      setErrors((prev) => ({ ...prev, password: undefined, form: undefined }));
+    if (errors.password) {
+      setErrors((prev) => ({ ...prev, password: undefined }));
     }
   };
 
@@ -148,11 +147,12 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
           data?.error ??
           data?.message ??
           "ไม่สามารถเข้าสู่ระบบได้ในขณะนี้ กรุณาตรวจสอบข้อมูลแล้วลองใหม่";
-        setErrors({ form: serverMessage });
+        notify.error(serverMessage);
         return;
       }
 
       notifyAuthChanged();
+      notify.success("เข้าสู่ระบบสำเร็จ");
       if (onSuccess) {
         onSuccess();
       } else {
@@ -160,9 +160,7 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
         router.refresh();
       }
     } catch {
-      setErrors({
-        form: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง",
-      });
+      notify.error("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setIsSubmitting(false);
     }
@@ -178,19 +176,6 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
           ใช้บัญชีที่ลงทะเบียนไว้กับสนามกีฬาชุมชน
         </p>
       </header>
-
-      {errors.form ? (
-        <div
-          role="alert"
-          className="mb-5 flex items-start gap-2.5 rounded-[12px] border border-destructive/20 bg-red-50/90 px-3.5 py-3 font-secondary text-sm text-destructive"
-        >
-          <AlertCircle
-            className="mt-0.5 size-4 shrink-0 text-destructive"
-            aria-hidden="true"
-          />
-          <span>{errors.form}</span>
-        </div>
-      ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {/* Username or Phone Field */}

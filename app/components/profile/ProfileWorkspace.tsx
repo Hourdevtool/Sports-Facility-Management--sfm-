@@ -20,6 +20,7 @@ import {
   type PasswordFormValues,
 } from "@/app/components/profile/ProfilePasswordForm";
 import { notifyAuthChanged } from "@/lib/auth/client-events";
+import { notify } from "@/lib/notify";
 import type { UserProfileDTO } from "@/types/auth";
 
 type LoadState = "loading" | "ready" | "error" | "unauthenticated";
@@ -186,12 +187,7 @@ export function ProfileWorkspace() {
   const [loadError, setLoadError] = React.useState<string>("");
   const [reloadKey, setReloadKey] = React.useState<number>(0);
   const [user, setUser] = React.useState<UserProfileDTO | null>(null);
-  const [confirmingLogout, setConfirmingLogout] = React.useState<boolean>(false);
   const [isLoggingOut, setIsLoggingOut] = React.useState<boolean>(false);
-
-  const cancelLogoutRef = React.useRef<HTMLButtonElement>(null);
-  const logoutTriggerRef = React.useRef<HTMLButtonElement>(null);
-  const hasOpenedLogoutConfirmRef = React.useRef<boolean>(false);
 
   const [profileValues, setProfileValues] = React.useState<ProfileFormValues>({
     fullName: "",
@@ -200,7 +196,6 @@ export function ProfileWorkspace() {
   const [profileErrors, setProfileErrors] = React.useState<ProfileFormErrors>(
     {}
   );
-  const [profileSuccess, setProfileSuccess] = React.useState<string>("");
   const [isSavingProfile, setIsSavingProfile] = React.useState<boolean>(false);
   const [profileErrorFocusKey, setProfileErrorFocusKey] =
     React.useState<number>(0);
@@ -213,33 +208,11 @@ export function ProfileWorkspace() {
     });
   const [passwordErrors, setPasswordErrors] =
     React.useState<PasswordFormErrors>({});
-  const [passwordSuccess, setPasswordSuccess] = React.useState<string>("");
   const [isSavingPassword, setIsSavingPassword] =
     React.useState<boolean>(false);
   const [passwordResetCount, setPasswordResetCount] = React.useState<number>(0);
   const [passwordErrorFocusKey, setPasswordErrorFocusKey] =
     React.useState<number>(0);
-
-  React.useEffect(() => {
-    if (confirmingLogout) {
-      hasOpenedLogoutConfirmRef.current = true;
-      cancelLogoutRef.current?.focus();
-    } else if (hasOpenedLogoutConfirmRef.current) {
-      hasOpenedLogoutConfirmRef.current = false;
-      logoutTriggerRef.current?.focus();
-    }
-  }, [confirmingLogout]);
-
-  React.useEffect(() => {
-    if (!confirmingLogout) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isLoggingOut) {
-        setConfirmingLogout(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [confirmingLogout, isLoggingOut]);
 
   const handleRetryLoad = () => {
     setLoadState("loading");
@@ -328,15 +301,11 @@ export function ProfileWorkspace() {
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const nextValue = event.target.value;
       setProfileValues((prev) => ({ ...prev, [field]: nextValue }));
-      if (profileErrors[field] || profileErrors.form) {
+      if (profileErrors[field]) {
         setProfileErrors((prev) => ({
           ...prev,
           [field]: undefined,
-          form: undefined,
         }));
-      }
-      if (profileSuccess) {
-        setProfileSuccess("");
       }
     };
 
@@ -347,7 +316,6 @@ export function ProfileWorkspace() {
       phoneNumber: user.phone_number,
     });
     setProfileErrors({});
-    setProfileSuccess("");
   };
 
   const handleProfileSubmit = async (
@@ -359,13 +327,11 @@ export function ProfileWorkspace() {
     const validationErrors = validateProfileValues(profileValues);
     if (Object.keys(validationErrors).length > 0) {
       setProfileErrors(validationErrors);
-      setProfileSuccess("");
       setProfileErrorFocusKey((prev) => prev + 1);
       return;
     }
 
     setProfileErrors({});
-    setProfileSuccess("");
     setIsSavingProfile(true);
 
     try {
@@ -392,13 +358,9 @@ export function ProfileWorkspace() {
 
       const parsed: unknown = await response.json();
       if (!response.ok || !isMeSuccessResponse(parsed)) {
-        setProfileErrors({
-          form: extractErrorMessage(
-            parsed,
-            "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่"
-          ),
-        });
-        setProfileErrorFocusKey((prev) => prev + 1);
+        notify.error(
+          extractErrorMessage(parsed, "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่")
+        );
         return;
       }
 
@@ -408,13 +370,10 @@ export function ProfileWorkspace() {
         fullName: updatedUser.full_name,
         phoneNumber: updatedUser.phone_number,
       });
-      setProfileSuccess("บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว");
+      notify.success("บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว");
       notifyAuthChanged();
     } catch {
-      setProfileErrors({
-        form: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง",
-      });
-      setProfileErrorFocusKey((prev) => prev + 1);
+      notify.error("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setIsSavingProfile(false);
     }
@@ -425,15 +384,11 @@ export function ProfileWorkspace() {
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const nextValue = event.target.value;
       setPasswordValues((prev) => ({ ...prev, [field]: nextValue }));
-      if (passwordErrors[field] || passwordErrors.form) {
+      if (passwordErrors[field]) {
         setPasswordErrors((prev) => ({
           ...prev,
           [field]: undefined,
-          form: undefined,
         }));
-      }
-      if (passwordSuccess) {
-        setPasswordSuccess("");
       }
     };
 
@@ -444,7 +399,6 @@ export function ProfileWorkspace() {
       confirmPassword: "",
     });
     setPasswordErrors({});
-    setPasswordSuccess("");
     setPasswordResetCount((prev) => prev + 1);
   };
 
@@ -457,13 +411,11 @@ export function ProfileWorkspace() {
     const validationErrors = validatePasswordValues(passwordValues);
     if (Object.keys(validationErrors).length > 0) {
       setPasswordErrors(validationErrors);
-      setPasswordSuccess("");
       setPasswordErrorFocusKey((prev) => prev + 1);
       return;
     }
 
     setPasswordErrors({});
-    setPasswordSuccess("");
     setIsSavingPassword(true);
 
     try {
@@ -490,13 +442,12 @@ export function ProfileWorkspace() {
 
       const parsed: unknown = await response.json();
       if (!response.ok) {
-        setPasswordErrors({
-          form: extractErrorMessage(
+        notify.error(
+          extractErrorMessage(
             parsed,
             "ไม่สามารถเปลี่ยนรหัสผ่านได้ กรุณาลองใหม่"
-          ),
-        });
-        setPasswordErrorFocusKey((prev) => prev + 1);
+          )
+        );
         return;
       }
 
@@ -506,28 +457,38 @@ export function ProfileWorkspace() {
         confirmPassword: "",
       });
       setPasswordResetCount((prev) => prev + 1);
-      setPasswordSuccess("เปลี่ยนรหัสผ่านเรียบร้อยแล้ว");
+      notify.success("เปลี่ยนรหัสผ่านเรียบร้อยแล้ว");
     } catch {
-      setPasswordErrors({
-        form: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง",
-      });
-      setPasswordErrorFocusKey((prev) => prev + 1);
+      notify.error("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setIsSavingPassword(false);
     }
   };
 
-  const handleLogout = async () => {
+  const handleRequestLogout = async () => {
     if (isLoggingOut) return;
-    setIsLoggingOut(true);
 
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } finally {
-      notifyAuthChanged();
-      router.push("/");
-      router.refresh();
-    }
+    await notify.confirm({
+      title: "ต้องการออกจากระบบบนอุปกรณ์นี้ใช่หรือไม่?",
+      description: hasUnsavedChanges
+        ? "คุณมีข้อมูลที่ยังไม่ได้บันทึก และการออกจากระบบจะทำให้ข้อมูลที่กรอกค้างไว้หายไป"
+        : "หากออกจากระบบแล้ว จะต้องเข้าสู่ระบบใหม่อีกครั้งเมื่อใช้งานครั้งถัดไป",
+      confirmText: "ยืนยันออกจากระบบ",
+      cancelText: "ยกเลิก",
+      tone: "destructive",
+      onConfirm: async () => {
+        setIsLoggingOut(true);
+        try {
+          await fetch("/api/auth/logout", { method: "POST" });
+        } finally {
+          setIsLoggingOut(false);
+          notifyAuthChanged();
+          notify.success("ออกจากระบบเรียบร้อยแล้ว");
+          router.push("/");
+          router.refresh();
+        }
+      },
+    });
   };
 
   if (loadState === "loading") {
@@ -614,7 +575,6 @@ export function ProfileWorkspace() {
           <ProfileDetailsForm
             values={profileValues}
             errors={profileErrors}
-            successMessage={profileSuccess}
             isDirty={isProfileDirty}
             isSaving={isSavingProfile}
             isAccountSuspended={isAccountSuspended}
@@ -627,7 +587,6 @@ export function ProfileWorkspace() {
           <ProfilePasswordForm
             values={passwordValues}
             errors={passwordErrors}
-            successMessage={passwordSuccess}
             isSaving={isSavingPassword}
             isAccountSuspended={isAccountSuspended}
             resetSignal={passwordResetCount}
@@ -637,92 +596,47 @@ export function ProfileWorkspace() {
             onSubmit={handlePasswordSubmit}
           />
 
-          {/* Account Session & Inline Sign-Out Confirmation */}
+          {/* Account Session & Center Glass Sign-Out Confirmation */}
           <section
             aria-labelledby="profile-session-heading"
             className="border-t border-slate-200 pt-8"
           >
-            {confirmingLogout ? (
-              <div
-                role="alert"
-                className="flex flex-col gap-4 rounded-lg border border-red-200 bg-red-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-              >
-                <div>
-                  <h2
-                    id="profile-session-heading"
-                    className="scroll-mt-28 font-primary text-xl font-bold tracking-tight text-slate-900"
-                  >
-                    ต้องการออกจากระบบบนอุปกรณ์นี้ใช่หรือไม่?
-                  </h2>
-                  <p className="mt-1 font-secondary text-sm text-slate-600">
-                    {hasUnsavedChanges
-                      ? "คุณมีข้อมูลที่ยังไม่ได้บันทึก และการออกจากระบบจะทำให้ข้อมูลที่กรอกค้างไว้หายไป"
-                      : "หากออกจากระบบแล้ว จะต้องเข้าสู่ระบบใหม่อีกครั้งเมื่อใช้งานครั้งถัดไป"}
-                  </p>
-                </div>
-
-                <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:shrink-0 sm:items-center">
-                  <Button
-                    ref={cancelLogoutRef}
-                    type="button"
-                    variant="outline"
-                    disabled={isLoggingOut}
-                    onClick={() => setConfirmingLogout(false)}
-                    className="h-11 w-full rounded-md px-4 sm:w-auto"
-                  >
-                    ยกเลิก
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    disabled={isLoggingOut}
-                    onClick={() => void handleLogout()}
-                    className="h-11 w-full rounded-md px-5 sm:w-auto"
-                  >
-                    {isLoggingOut ? (
-                      <>
-                        <Loader2
-                          className="size-4 animate-spin"
-                          aria-hidden="true"
-                        />
-                        <span>กำลังออกจากระบบ...</span>
-                      </>
-                    ) : (
-                      <>
-                        <LogOut className="size-4" aria-hidden="true" />
-                        <span>ยืนยันออกจากระบบ</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2
-                    id="profile-session-heading"
-                    className="scroll-mt-28 font-primary text-xl font-bold tracking-tight text-slate-900"
-                  >
-                    ออกจากระบบบนอุปกรณ์นี้
-                  </h2>
-                  <p className="mt-1 font-secondary text-sm text-slate-600">
-                    ออกจากระบบบนอุปกรณ์นี้ทันที หากใช้งานบนเครื่องสาธารณะหรือเครื่องร่วมกับผู้อื่น ควรออกจากระบบทุกครั้ง
-                  </p>
-                </div>
-
-                <Button
-                  ref={logoutTriggerRef}
-                  type="button"
-                  variant="destructive"
-                  disabled={isLoggingOut}
-                  onClick={() => setConfirmingLogout(true)}
-                  className="h-11 w-full shrink-0 rounded-md px-5 sm:w-auto"
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2
+                  id="profile-session-heading"
+                  className="scroll-mt-28 font-primary text-xl font-bold tracking-tight text-slate-900"
                 >
-                  <LogOut className="size-4" aria-hidden="true" />
-                  <span>ออกจากระบบ</span>
-                </Button>
+                  ออกจากระบบบนอุปกรณ์นี้
+                </h2>
+                <p className="mt-1 font-secondary text-sm text-slate-600">
+                  ออกจากระบบบนอุปกรณ์นี้ทันที หากใช้งานบนเครื่องสาธารณะหรือเครื่องร่วมกับผู้อื่น ควรออกจากระบบทุกครั้ง
+                </p>
               </div>
-            )}
+
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isLoggingOut}
+                onClick={() => void handleRequestLogout()}
+                className="h-11 w-full shrink-0 rounded-md px-5 sm:w-auto"
+              >
+                {isLoggingOut ? (
+                  <>
+                    <Loader2
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>กำลังออกจากระบบ...</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="size-4" aria-hidden="true" />
+                    <span>ออกจากระบบ</span>
+                  </>
+                )}
+              </Button>
+            </div>
           </section>
         </div>
       </div>

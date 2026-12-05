@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   KeyRound,
@@ -15,8 +14,8 @@ import {
   UserPen,
 } from "lucide-react";
 
-import { Button } from "@/app/components/ui/Button";
 import { getUserRoleLabel } from "@/lib/auth/roles";
+import { notify } from "@/lib/notify";
 import type { UserProfileDTO } from "@/types/auth";
 
 export interface ProfilePageHeaderProps {
@@ -25,91 +24,37 @@ export interface ProfilePageHeaderProps {
 
 export function ProfilePageHeader({ isDirty = false }: ProfilePageHeaderProps) {
   const router = useRouter();
-  const [confirmLeave, setConfirmLeave] = React.useState<boolean>(false);
-  const backLinkRef = React.useRef<HTMLAnchorElement>(null);
-  const stayButtonRef = React.useRef<HTMLButtonElement>(null);
-  const hasOpenedLeaveConfirmRef = React.useRef<boolean>(false);
 
-  React.useEffect(() => {
-    if (!isDirty && confirmLeave) {
-      setConfirmLeave(false);
-    }
-  }, [isDirty, confirmLeave]);
-
-  React.useEffect(() => {
-    if (confirmLeave) {
-      hasOpenedLeaveConfirmRef.current = true;
-      stayButtonRef.current?.focus();
-    } else if (hasOpenedLeaveConfirmRef.current) {
-      hasOpenedLeaveConfirmRef.current = false;
-      backLinkRef.current?.focus();
-    }
-  }, [confirmLeave]);
-
-  React.useEffect(() => {
-    if (!confirmLeave) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setConfirmLeave(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [confirmLeave]);
-
-  const handleBackClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleBackClick = async (
+    event: React.MouseEvent<HTMLAnchorElement>
+  ) => {
     if (!isDirty) return;
     event.preventDefault();
-    setConfirmLeave(true);
+
+    const confirmed = await notify.confirm({
+      title: "มีการแก้ไขข้อมูลที่ยังไม่บันทึก",
+      description:
+        "คุณมีการแก้ไขข้อมูลหรือกรอกรหัสผ่านค้างไว้ ต้องการออกจากหน้านี้โดยไม่บันทึกใช่หรือไม่?",
+      confirmText: "ออกจากหน้านี้",
+      cancelText: "อยู่หน้านี้ต่อ",
+      tone: "warning",
+    });
+
+    if (confirmed) {
+      router.push("/");
+    }
   };
 
   return (
     <header className="space-y-3 border-b border-slate-200 pb-6">
       <Link
-        ref={backLinkRef}
         href="/"
-        onClick={handleBackClick}
+        onClick={(event) => void handleBackClick(event)}
         className="inline-flex min-h-11 items-center gap-1.5 rounded-md py-1 font-secondary text-sm font-medium text-slate-600 transition-colors duration-150 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
       >
         <ArrowLeft className="size-4" aria-hidden="true" />
         <span>กลับหน้าหลัก</span>
       </Link>
-
-      {confirmLeave ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-gold-300 bg-gold-50 p-4 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertCircle
-              className="mt-0.5 size-4 shrink-0 text-gold-700"
-              aria-hidden="true"
-            />
-            <p className="font-secondary text-sm text-gold-900">
-              คุณมีการแก้ไขข้อมูลหรือกรอกรหัสผ่านค้างไว้ ต้องการออกจากหน้านี้โดยไม่บันทึกใช่หรือไม่?
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:items-center">
-            <Button
-              ref={stayButtonRef}
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmLeave(false)}
-              className="h-11 w-full rounded-md px-4 text-sm sm:w-auto"
-            >
-              อยู่หน้านี้ต่อ
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => router.push("/")}
-              className="h-11 w-full rounded-md px-4 text-sm sm:w-auto"
-            >
-              ออกจากหน้านี้
-            </Button>
-          </div>
-        </div>
-      ) : null}
 
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <h1 className="font-primary text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
