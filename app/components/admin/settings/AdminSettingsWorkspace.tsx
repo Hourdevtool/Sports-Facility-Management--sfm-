@@ -14,34 +14,58 @@ import {
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type {
-  BudgetSourceCategory,
-  BudgetTranche,
+  AddBudgetTrancheInput,
+  CreateFiscalYearInput,
   FiscalYearRecord,
+  UpdateFiscalYearDatesInput,
 } from "@/types/budget";
 
 type InspectorTab = "fiscal" | "tranche";
 
 export interface AdminSettingsWorkspaceProps {
-  readonly initialFiscalYears?: readonly FiscalYearRecord[];
-  readonly recordedByName?: string;
+  readonly fiscalYears?: readonly FiscalYearRecord[];
+  readonly onCreateFiscalYear?: (
+    input: CreateFiscalYearInput
+  ) => void | Promise<void>;
+  readonly onUpdateFiscalYearDates?: (
+    input: UpdateFiscalYearDatesInput
+  ) => void | Promise<void>;
+  readonly onToggleFiscalYearStatus?: (
+    fiscalYearId: string,
+    nextStatus: "active" | "closed"
+  ) => void | Promise<void>;
+  readonly onAddBudgetTranche?: (
+    input: AddBudgetTrancheInput
+  ) => void | Promise<void>;
+  readonly onDeleteBudgetTranche?: (
+    fiscalYearId: string,
+    trancheId: string
+  ) => void | Promise<void>;
 }
 
 export function AdminSettingsWorkspace({
-  initialFiscalYears = [],
-  recordedByName = "คณะกรรมการบริหาร",
+  fiscalYears = [],
+  onCreateFiscalYear,
+  onUpdateFiscalYearDates,
+  onToggleFiscalYearStatus,
+  onAddBudgetTranche,
+  onDeleteBudgetTranche,
 }: AdminSettingsWorkspaceProps = {}) {
-  const [fiscalYears, setFiscalYears] =
-    React.useState<readonly FiscalYearRecord[]>(initialFiscalYears);
   const [selectedYearId, setSelectedYearId] = React.useState<string | null>(
-    initialFiscalYears[0]?.id ?? null
+    fiscalYears[0]?.id ?? null
   );
   const [inspectorTab, setInspectorTab] = React.useState<InspectorTab>(
-    initialFiscalYears.length > 0 ? "tranche" : "fiscal"
+    fiscalYears.length > 0 ? "tranche" : "fiscal"
   );
   const [creatingNewYear, setCreatingNewYear] = React.useState<boolean>(false);
+  const [isSubmittingTranche, setIsSubmittingTranche] =
+    React.useState<boolean>(false);
 
   const selectedYear = React.useMemo(
-    () => fiscalYears.find((item) => item.id === selectedYearId) ?? null,
+    () =>
+      fiscalYears.find((item) => item.id === selectedYearId) ??
+      fiscalYears[0] ??
+      null,
     [fiscalYears, selectedYearId]
   );
 
@@ -64,56 +88,29 @@ export function AdminSettingsWorkspace({
       ? Math.min(100, Math.round((usedAmount / totalAllocated) * 100))
       : 0;
 
-  const handleCreateYear = (data: {
-    readonly fiscalYear: string;
-    readonly startDate: string;
-    readonly endDate: string;
-  }) => {
-    const newRecord: FiscalYearRecord = {
-      id: `fy-${data.fiscalYear}-${Date.now()}`,
-      fiscalYear: data.fiscalYear,
-      startDate: data.startDate,
-      endDate: data.endDate,
-      status: "active",
-      usedAmount: 0,
-      tranches: [],
-    };
+  const handleCreateYear = async (data: CreateFiscalYearInput) => {
+    if (!onCreateFiscalYear) {
+      notify.info("ยังไม่ได้เชื่อมต่อ API บันทึกปีงบประมาณ");
+      return;
+    }
 
-    setFiscalYears((prev) =>
-      [...prev, newRecord].sort(
-        (a, b) => Number(b.fiscalYear) - Number(a.fiscalYear)
-      )
-    );
-    setSelectedYearId(newRecord.id);
+    await onCreateFiscalYear(data);
     setCreatingNewYear(false);
     setInspectorTab("tranche");
-
-    notify.success(`สร้างปีงบประมาณ ${data.fiscalYear} เรียบร้อยแล้ว`, {
-      description: `${formatThaiShortDate(data.startDate)} – ${formatThaiShortDate(data.endDate)}`,
-    });
   };
 
-  const handleUpdateYearDates = (data: {
-    readonly fiscalYear: string;
-    readonly startDate: string;
-    readonly endDate: string;
-  }) => {
+  const handleUpdateYearDates = async (data: CreateFiscalYearInput) => {
     if (!selectedYear) return;
+    if (!onUpdateFiscalYearDates) {
+      notify.info("ยังไม่ได้เชื่อมต่อ API แก้ไขช่วงวันที่ปีงบประมาณ");
+      return;
+    }
 
-    setFiscalYears((prev) =>
-      prev.map((item) =>
-        item.id === selectedYear.id
-          ? { ...item, startDate: data.startDate, endDate: data.endDate }
-          : item
-      )
-    );
-
-    notify.success(
-      `อัปเดตช่วงวันที่ปีงบ ${selectedYear.fiscalYear} เรียบร้อยแล้ว`,
-      {
-        description: `${formatThaiShortDate(data.startDate)} – ${formatThaiShortDate(data.endDate)}`,
-      }
-    );
+    await onUpdateFiscalYearDates({
+      fiscalYearId: selectedYear.id,
+      startDate: data.startDate,
+      endDate: data.endDate,
+    });
   };
 
   const handleRequestToggleStatus = async () => {
@@ -134,69 +131,51 @@ export function AdminSettingsWorkspace({
 
     if (!confirmed) return;
 
-    const nextStatus = isClosing ? "closed" : "active";
-    setFiscalYears((prev) =>
-      prev.map((item) =>
-        item.id === selectedYear.id ? { ...item, status: nextStatus } : item
-      )
-    );
-
-    if (nextStatus === "closed") {
-      notify.success(`ปิดปีงบประมาณ ${selectedYear.fiscalYear} เรียบร้อยแล้ว`, {
-        description: "ข้อมูลปีงบนี้ถูกล็อกเป็นแบบอ่านอย่างเดียว",
-      });
-    } else {
-      notify.success(
-        `เปิดใช้งานปีงบประมาณ ${selectedYear.fiscalYear} อีกครั้งแล้ว`
-      );
+    if (!onToggleFiscalYearStatus) {
+      notify.info("ยังไม่ได้เชื่อมต่อ API เปลี่ยนสถานะปีงบประมาณ");
+      return;
     }
+
+    await onToggleFiscalYearStatus(
+      selectedYear.id,
+      isClosing ? "closed" : "active"
+    );
   };
 
-  const handleAddTranche = (data: {
+  const handleAddTranche = async (data: {
     readonly amount: number;
     readonly receivedDate: string;
-    readonly sourceCategory: BudgetSourceCategory;
+    readonly source: string;
     readonly description: string;
   }) => {
     if (!selectedYear || selectedYear.status === "closed") return;
+    if (!onAddBudgetTranche) {
+      notify.info("ยังไม่ได้เชื่อมต่อ API บันทึกก้อนงบประมาณ");
+      return;
+    }
 
-    const newTranche: BudgetTranche = {
-      id: `tranche-${Date.now()}`,
-      amount: data.amount,
-      receivedDate: data.receivedDate,
-      sourceCategory: data.sourceCategory,
-      description: data.description,
-      recordedBy: recordedByName,
-    };
-
-    setFiscalYears((prev) =>
-      prev.map((item) =>
-        item.id === selectedYear.id
-          ? { ...item, tranches: [...item.tranches, newTranche] }
-          : item
-      )
-    );
-
-    notify.success("บันทึกก้อนงบประมาณเรียบร้อยแล้ว", {
-      description: `${data.sourceCategory} ${formatBaht(data.amount)} เข้าปีงบ ${selectedYear.fiscalYear}`,
-    });
+    setIsSubmittingTranche(true);
+    try {
+      await onAddBudgetTranche({
+        fiscalYearId: selectedYear.id,
+        amount: data.amount,
+        receivedDate: data.receivedDate,
+        source: data.source,
+        description: data.description,
+      });
+    } finally {
+      setIsSubmittingTranche(false);
+    }
   };
 
-  const handleDeleteTranche = (trancheId: string) => {
+  const handleDeleteTranche = async (trancheId: string) => {
     if (!selectedYear || selectedYear.status === "closed") return;
+    if (!onDeleteBudgetTranche) {
+      notify.info("ยังไม่ได้เชื่อมต่อ API ลบรายการก้อนงบประมาณ");
+      return;
+    }
 
-    setFiscalYears((prev) =>
-      prev.map((item) =>
-        item.id === selectedYear.id
-          ? {
-              ...item,
-              tranches: item.tranches.filter((t) => t.id !== trancheId),
-            }
-          : item
-      )
-    );
-
-    notify.success("ลบรายการก้อนงบประมาณเรียบร้อยแล้ว");
+    await onDeleteBudgetTranche(selectedYear.id, trancheId);
   };
 
   const isClosed = selectedYear?.status === "closed";
@@ -371,7 +350,7 @@ export function AdminSettingsWorkspace({
           tranches={selectedYear?.tranches ?? []}
           totalAllocated={totalAllocated}
           isClosed={Boolean(isClosed)}
-          onDeleteTranche={handleDeleteTranche}
+          onDeleteTranche={(trancheId) => void handleDeleteTranche(trancheId)}
         />
       </div>
 
@@ -457,7 +436,7 @@ export function AdminSettingsWorkspace({
                   onCancel={
                     selectedYear ? () => setCreatingNewYear(false) : undefined
                   }
-                  onSubmit={handleCreateYear}
+                  onSubmit={(data) => void handleCreateYear(data)}
                 />
               ) : (
                 <FiscalYearSheetForm
@@ -467,7 +446,7 @@ export function AdminSettingsWorkspace({
                   initialYear={selectedYear.fiscalYear}
                   initialStartDate={selectedYear.startDate}
                   initialEndDate={selectedYear.endDate}
-                  onSubmit={handleUpdateYearDates}
+                  onSubmit={(data) => void handleUpdateYearDates(data)}
                 />
               )}
             </div>
@@ -475,9 +454,10 @@ export function AdminSettingsWorkspace({
             <BudgetTrancheForm
               fiscalYear={selectedYear?.fiscalYear ?? null}
               disabled={!selectedYear || Boolean(isClosed)}
+              isSubmitting={isSubmittingTranche}
               disabledReason={
                 !selectedYear
-                  ? "กรุณากำหนดปีงบประมาณในแท็บ \"ปีงบประมาณ\" ก่อนเริ่มบันทึกก้อนงบ"
+                  ? 'กรุณากำหนดปีงบประมาณในแท็บ "ปีงบประมาณ" ก่อนเริ่มบันทึกก้อนงบ'
                   : isClosed
                     ? `ปีงบประมาณ ${selectedYear.fiscalYear} ปิดงบแล้ว หากต้องการเพิ่มให้กด "เปิดใช้งานอีกครั้ง" ด้านบน`
                     : undefined

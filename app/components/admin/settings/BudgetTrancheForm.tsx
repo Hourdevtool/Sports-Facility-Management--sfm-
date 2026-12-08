@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
 
 import { Button } from "@/app/components/ui/Button";
 import { Input } from "@/app/components/ui/input";
@@ -10,12 +10,15 @@ import { ThaiDateInput } from "@/app/components/ui/ThaiDateInput";
 import { formatBaht, parseAmountInput } from "@/lib/budget/format";
 import { cn } from "@/lib/utils";
 import {
-  BUDGET_SOURCE_CATEGORIES,
-  type BudgetSourceCategory,
+  BUDGET_SOURCE_OPTIONS,
+  BUDGET_SOURCE_OTHER,
+  type BudgetSourceOption,
 } from "@/types/budget";
 
 interface TrancheFormErrors {
   amount?: string;
+  source?: string;
+  customSource?: string;
   receivedDate?: string;
   description?: string;
 }
@@ -24,30 +27,39 @@ export interface BudgetTrancheFormProps {
   readonly fiscalYear: string | null;
   readonly disabled?: boolean;
   readonly disabledReason?: string;
+  readonly isSubmitting?: boolean;
   readonly onAddTranche: (data: {
     readonly amount: number;
     readonly receivedDate: string;
-    readonly sourceCategory: BudgetSourceCategory;
+    readonly source: string;
     readonly description: string;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export function BudgetTrancheForm({
   fiscalYear,
   disabled = false,
   disabledReason,
+  isSubmitting = false,
   onAddTranche,
 }: BudgetTrancheFormProps) {
   const amountId = React.useId();
+  const sourceId = React.useId();
+  const customSourceId = React.useId();
   const receivedDateId = React.useId();
   const descriptionId = React.useId();
 
   const [amountInput, setAmountInput] = React.useState<string>("");
-  const [sourceCategory, setSourceCategory] =
-    React.useState<BudgetSourceCategory>("งบอุดหนุนเทศบาล");
+  const [sourceOption, setSourceOption] = React.useState<
+    BudgetSourceOption | ""
+  >("");
+  const [customSource, setCustomSource] = React.useState<string>("");
   const [receivedDateInput, setReceivedDateInput] = React.useState<string>("");
   const [descriptionInput, setDescriptionInput] = React.useState<string>("");
   const [errors, setErrors] = React.useState<TrancheFormErrors>({});
+
+  const isOtherSource = sourceOption === BUDGET_SOURCE_OTHER;
+  const fieldsDisabled = disabled || isSubmitting;
 
   const parsedPreview = React.useMemo(
     () => parseAmountInput(amountInput),
@@ -56,9 +68,9 @@ export function BudgetTrancheForm({
   const showAmountPreview =
     Number.isFinite(parsedPreview) && parsedPreview > 0;
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (disabled) return;
+    if (fieldsDisabled) return;
 
     const nextErrors: TrancheFormErrors = {};
     const parsedAmount = parseAmountInput(amountInput);
@@ -69,6 +81,17 @@ export function BudgetTrancheForm({
       nextErrors.amount = "จำนวนเงินต้องมากกว่า 0 บาท";
     } else if (parsedAmount > 999_999_999) {
       nextErrors.amount = "จำนวนเงินสูงเกินกำหนด กรุณาตรวจสอบอีกครั้ง";
+    }
+
+    if (!sourceOption) {
+      nextErrors.source = "กรุณาเลือกแหล่งที่มาของงบประมาณ";
+    } else if (isOtherSource) {
+      const trimmedCustom = customSource.trim();
+      if (!trimmedCustom) {
+        nextErrors.customSource = "กรุณาระบุแหล่งที่มาของงบประมาณ";
+      } else if (trimmedCustom.length > 255) {
+        nextErrors.customSource = "แหล่งที่มาต้องไม่เกิน 255 ตัวอักษร";
+      }
     }
 
     if (!receivedDateInput) {
@@ -84,14 +107,18 @@ export function BudgetTrancheForm({
       return;
     }
 
-    onAddTranche({
+    const resolvedSource = isOtherSource ? customSource.trim() : sourceOption;
+
+    await onAddTranche({
       amount: Math.round(parsedAmount * 100) / 100,
       receivedDate: receivedDateInput,
-      sourceCategory,
+      source: resolvedSource,
       description: descriptionInput.trim(),
     });
 
     setAmountInput("");
+    setSourceOption("");
+    setCustomSource("");
     setReceivedDateInput("");
     setDescriptionInput("");
     setErrors({});
@@ -113,7 +140,7 @@ export function BudgetTrancheForm({
       </div>
 
       <form
-        onSubmit={handleSubmit}
+        onSubmit={(event) => void handleSubmit(event)}
         noValidate
         className={cn("space-y-4", disabled && "opacity-55")}
       >
@@ -144,7 +171,7 @@ export function BudgetTrancheForm({
               name="amount"
               type="text"
               inputMode="decimal"
-              disabled={disabled}
+              disabled={fieldsDisabled}
               placeholder="เช่น 100,000"
               value={amountInput}
               onChange={(event) => {
@@ -169,38 +196,110 @@ export function BudgetTrancheForm({
           ) : null}
         </div>
 
-        {/* Source Category */}
+        {/* Budget Source Select */}
         <div className="space-y-1.5">
-          <span className="block font-secondary text-xs font-medium text-slate-700">
-            แหล่งที่มาของงบ
-          </span>
-          <div
-            role="radiogroup"
-            aria-label="เลือกแหล่งที่มาของงบประมาณ"
-            className="grid grid-cols-2 gap-1.5"
+          <Label
+            htmlFor={sourceId}
+            className="text-xs font-medium text-slate-700"
           >
-            {BUDGET_SOURCE_CATEGORIES.map((category) => {
-              const isSelected = sourceCategory === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  role="radio"
-                  disabled={disabled}
-                  aria-checked={isSelected}
-                  onClick={() => setSourceCategory(category)}
-                  className={cn(
-                    "flex h-9 cursor-pointer items-center justify-center rounded-[10px] border px-2.5 font-secondary text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 disabled:pointer-events-none",
-                    isSelected
-                      ? "border-brand-blue bg-brand-blue/8 font-semibold text-brand-blue"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                  )}
-                >
-                  {category}
-                </button>
-              );
-            })}
+            แหล่งที่มาของงบ
+          </Label>
+          <div className="relative">
+            <select
+              id={sourceId}
+              name="source"
+              disabled={fieldsDisabled}
+              value={sourceOption}
+              onChange={(event) => {
+                const nextValue = event.target.value as
+                  | BudgetSourceOption
+                  | "";
+                setSourceOption(nextValue);
+                if (nextValue !== BUDGET_SOURCE_OTHER) {
+                  setCustomSource("");
+                }
+                if (errors.source || errors.customSource) {
+                  setErrors((prev) => ({
+                    ...prev,
+                    source: undefined,
+                    customSource: undefined,
+                  }));
+                }
+              }}
+              aria-invalid={Boolean(errors.source)}
+              aria-describedby={errors.source ? `${sourceId}-error` : undefined}
+              className={cn(
+                "flex h-11 w-full cursor-pointer appearance-none rounded-[12px] border border-slate-200 bg-white px-3.5 pr-10 font-secondary text-sm transition-[border-color,box-shadow] duration-150 outline-none hover:border-slate-300 focus-visible:border-brand-blue focus-visible:ring-3 focus-visible:ring-brand-blue/20 disabled:cursor-not-allowed aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/15",
+                sourceOption ? "text-slate-900" : "text-slate-400"
+              )}
+            >
+              <option value="">เลือกแหล่งที่มาของงบประมาณ</option>
+              {BUDGET_SOURCE_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
           </div>
+          {errors.source ? (
+            <p
+              id={`${sourceId}-error`}
+              className="flex items-center gap-1.5 font-secondary text-xs text-destructive"
+            >
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{errors.source}</span>
+            </p>
+          ) : null}
+
+          {/* Custom Source Input when "อื่นๆ" is selected */}
+          {isOtherSource ? (
+            <div className="space-y-1.5 pt-1">
+              <Label
+                htmlFor={customSourceId}
+                className="text-xs font-medium text-slate-700"
+              >
+                ระบุแหล่งที่มาเพิ่มเติม
+              </Label>
+              <Input
+                id={customSourceId}
+                name="custom_source"
+                type="text"
+                disabled={fieldsDisabled}
+                placeholder="กรอกแหล่งที่มาของงบประมาณ"
+                value={customSource}
+                onChange={(event) => {
+                  setCustomSource(event.target.value);
+                  if (errors.customSource) {
+                    setErrors((prev) => ({
+                      ...prev,
+                      customSource: undefined,
+                    }));
+                  }
+                }}
+                aria-invalid={Boolean(errors.customSource)}
+                aria-describedby={
+                  errors.customSource ? `${customSourceId}-error` : undefined
+                }
+                className="border-slate-200 bg-white placeholder:text-slate-400"
+              />
+              {errors.customSource ? (
+                <p
+                  id={`${customSourceId}-error`}
+                  className="flex items-center gap-1.5 font-secondary text-xs text-destructive"
+                >
+                  <AlertCircle
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{errors.customSource}</span>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {/* Thai Received Date */}
@@ -211,7 +310,7 @@ export function BudgetTrancheForm({
           >
             วันที่ได้รับ
           </Label>
-          <div className={cn(disabled && "pointer-events-none")}>
+          <div className={cn(fieldsDisabled && "pointer-events-none")}>
             <ThaiDateInput
               id={receivedDateId}
               value={receivedDateInput}
@@ -251,8 +350,8 @@ export function BudgetTrancheForm({
             id={descriptionId}
             name="description"
             rows={3}
-            disabled={disabled}
-            placeholder="เช่น งบอุดหนุนจากเทศบาล งวดที่ 1"
+            disabled={fieldsDisabled}
+            placeholder="ระบุรายละเอียดเพิ่มเติม (ถ้ามี)"
             value={descriptionInput}
             onChange={(event) => {
               setDescriptionInput(event.target.value);
@@ -280,10 +379,19 @@ export function BudgetTrancheForm({
         <Button
           type="submit"
           variant="primary"
-          disabled={disabled}
+          disabled={fieldsDisabled}
           className="h-11 w-full rounded-[12px] font-primary text-sm font-semibold"
         >
-          {fiscalYear ? `บันทึกเข้าปี ${fiscalYear}` : "บันทึกก้อนงบ"}
+          {isSubmitting ? (
+            <>
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              <span>กำลังบันทึก...</span>
+            </>
+          ) : fiscalYear ? (
+            `บันทึกเข้าปี ${fiscalYear}`
+          ) : (
+            "บันทึกก้อนงบ"
+          )}
         </Button>
       </form>
     </div>

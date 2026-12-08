@@ -29,7 +29,7 @@ export function BudgetTrancheLedger({
     if (!query) return tranches;
     return tranches.filter(
       (item) =>
-        item.sourceCategory.toLowerCase().includes(query) ||
+        item.source.toLowerCase().includes(query) ||
         item.description.toLowerCase().includes(query) ||
         item.recordedBy.toLowerCase().includes(query)
     );
@@ -41,7 +41,7 @@ export function BudgetTrancheLedger({
   ) => {
     const confirmed = await notify.confirm({
       title: `ยืนยันการลบก้อนงบที่ ${orderNumber}?`,
-      description: `${tranche.sourceCategory} จำนวน ${formatBaht(tranche.amount)} (${formatThaiShortDate(tranche.receivedDate)}) จะถูกลบออกจากปีงบประมาณ ${fiscalYear ?? ""}`,
+      description: `${tranche.source} จำนวน ${formatBaht(tranche.amount)} (${formatThaiShortDate(tranche.receivedDate)}) จะถูกลบออกจากปีงบประมาณ ${fiscalYear ?? ""}`,
       confirmText: "ลบรายการ",
       cancelText: "ยกเลิก",
       tone: "destructive",
@@ -190,7 +190,7 @@ export function BudgetTrancheLedger({
 
                     <td className="py-4 pr-4 align-top">
                       <p className="font-primary text-sm font-semibold text-slate-900">
-                        {tranche.sourceCategory}
+                        {tranche.source}
                       </p>
                       {tranche.description ? (
                         <p className="mt-0.5 font-secondary text-sm leading-relaxed text-slate-500">
