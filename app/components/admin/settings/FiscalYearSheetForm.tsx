@@ -7,8 +7,8 @@ import { Button } from "@/app/components/ui/Button";
 import { Label } from "@/app/components/ui/label";
 import { ThaiDateInput } from "@/app/components/ui/ThaiDateInput";
 import {
-  FISCAL_YEAR_OPTIONS,
   getDefaultDatesForThaiFiscalYear,
+  getFiscalYearOptions,
 } from "@/lib/budget/format";
 
 interface FiscalFormErrors {
@@ -55,7 +55,7 @@ export function FiscalYearSheetForm({
   );
 
   const availableYears = React.useMemo(
-    () => FISCAL_YEAR_OPTIONS.filter((year) => !existingSet.has(year)),
+    () => getFiscalYearOptions().filter((year) => !existingSet.has(year)),
     [existingSet]
   );
 

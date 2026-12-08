@@ -1,11 +1,41 @@
-export const FISCAL_YEAR_OPTIONS: readonly string[] = [
-  "2567",
-  "2568",
-  "2569",
-  "2570",
-  "2571",
-  "2572",
-];
+/**
+ * คำนวณปีงบประมาณไทยปัจจุบัน (พ.ศ.) อิงเวลาประเทศไทย (UTC+7)
+ * ปีงบประมาณไทยเริ่ม 1 ตุลาคม – 30 กันยายน
+ */
+export function getCurrentThaiFiscalYear(date: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "numeric",
+  }).formatToParts(date);
+
+  const ceYear = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+
+  return month >= 10 ? ceYear + 544 : ceYear + 543;
+}
+
+/**
+ * สร้างตัวเลือกปีงบประมาณ (พ.ศ.) แบบ dynamic จากปีงบประมาณปัจจุบัน
+ */
+export function getFiscalYearOptions(
+  pastYears = 2,
+  futureYears = 3,
+  referenceDate: Date = new Date()
+): readonly string[] {
+  const currentFiscalYear = getCurrentThaiFiscalYear(referenceDate);
+  const years: string[] = [];
+
+  for (
+    let y = currentFiscalYear - pastYears;
+    y <= currentFiscalYear + futureYears;
+    y++
+  ) {
+    years.push(String(y));
+  }
+
+  return years;
+}
 
 export function formatThaiShortDate(isoDate: string): string {
   if (!isoDate) return "—";

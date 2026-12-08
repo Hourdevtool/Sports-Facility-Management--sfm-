@@ -7,9 +7,9 @@ import { BudgetTrancheForm } from "@/app/components/admin/settings/BudgetTranche
 import { BudgetTrancheLedger } from "@/app/components/admin/settings/BudgetTrancheLedger";
 import { FiscalYearSheetForm } from "@/app/components/admin/settings/FiscalYearSheetForm";
 import {
-  FISCAL_YEAR_OPTIONS,
   formatBaht,
   formatThaiShortDate,
+  getFiscalYearOptions,
 } from "@/lib/budget/format";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
@@ -74,7 +74,10 @@ export function AdminSettingsWorkspace({
     [fiscalYears]
   );
 
-  const hasAvailableYears = existingYears.length < FISCAL_YEAR_OPTIONS.length;
+  const hasAvailableYears = React.useMemo(() => {
+    const existingSet = new Set(existingYears);
+    return getFiscalYearOptions().some((year) => !existingSet.has(year));
+  }, [existingYears]);
 
   const totalAllocated = React.useMemo(() => {
     if (!selectedYear) return 0;
@@ -406,7 +409,7 @@ export function AdminSettingsWorkspace({
                 <div>
                   <h2 className="font-primary text-base font-bold tracking-tight text-slate-950">
                     {isShowingCreateYear
-                      ? "กำหนดปีงบประมาณ"
+                      ? "กำหนดปีงบประมาณ "
                       : `ช่วงวันที่ · ปีงบประมาณ ${selectedYear.fiscalYear}`}
                   </h2>
                   <p className="mt-1 font-secondary text-xs leading-relaxed text-slate-500">

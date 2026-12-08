@@ -31,7 +31,6 @@
       "03h8tb2a0nr078hwby5yq1d91",
       "03h8tb2a1q2v5kd78dff2029a",
       "03h8tb2a26ivvaaoh54hrj7sm",
-      "03h8tb2a2bylj5g4uog8lpqdy",
       "03h8tb2a2hil6jzsponk67gx7",
       "03h8tb2a2mvoj76bc0o1fbvd9",
       "03h8tb2a57xqy0peopbe8a1d4",
@@ -44,7 +43,6 @@
       "03h8tb2a5z87p3ewpemzmnj6e",
       "03h8tb2a64qihdvah3pc1rgbz",
       "03h8tb2a64qihdvah3qwwqsly",
-      "03h8tb2a64qihdvah3ubjsz6d",
       "03h8tb2a64qihdvah3v02pmqw",
       "03h8tb2a64qihdvah3ybqw8lr",
       "03h8tb2a64qihdvah3zo37cq5",
@@ -123,31 +121,22 @@
           "color": "#ff0008"
         }
       },
-      "03h8tb2a2bylj5g4uog8lpqdy": {
-        "id": "03h8tb2a2bylj5g4uog8lpqdy",
-        "name": "tb_fiscal_years",
-        "columnIds": [
-          "03h8tb2a2bylj5g4uoigp8nw2",
-          "03h8tb2a2bylj5g4uol9vg8hq"
-        ],
-        "ui": {
-          "x": 38.5715,
-          "y": 524.7141
-        }
-      },
       "03h8tb2a2hil6jzsponk67gx7": {
         "id": "03h8tb2a2hil6jzsponk67gx7",
         "name": "tb_budgets",
         "comment": "งบประมาณประจำปี",
         "columnIds": [
           "03h8tb2a2hil6jzspoq8xtjpw",
-          "03h8tb2a2hil6jzspor75qzzd",
+          "03hdpk2wp6wqxu70pdfxb2ga6",
           "03h8tb2a2hil6jzspovaquc9y",
-          "03h8tb2a2hil6jzspoxrl267k"
+          "03h8tb2a2hil6jzspoxrl267k",
+          "03hdpk891a6r51nbzc3gzdsvh",
+          "03hdpk95m9b7bnk8t6hkomcd5",
+          "03hdpk9zibon4b1r9wwb0hxc0"
         ],
         "ui": {
-          "x": 624,
-          "y": 496
+          "x": 510,
+          "y": 448
         }
       },
       "03h8tb2a2mvoj76bc0o1fbvd9": {
@@ -267,11 +256,13 @@
           "03hazpoawcwsyr5i3nz55f0az",
           "03hazq3f10fmtutcs7u060t8o",
           "03hazpv68bekbjl1esibm7lvn",
-          "03hazppy8opl7iizouk9r83wc"
+          "03hazppy8opl7iizouk9r83wc",
+          "03hdpkiir4c77k1iib52o3yye",
+          "03hdpknnjlzwjz69t80hkls1z"
         ],
         "ui": {
-          "x": 615.8163,
-          "y": 239.8344,
+          "x": 592.8163,
+          "y": 180.8344,
           "color": "#ff0000"
         }
       }
@@ -452,34 +443,12 @@
         "dataType": "ENUM",
         "options": 0
       },
-      "03h8tb2a2bylj5g4uoigp8nw2": {
-        "id": "03h8tb2a2bylj5g4uoigp8nw2",
-        "tableId": "03h8tb2a2bylj5g4uog8lpqdy",
-        "name": "fiscal_year",
-        "dataType": "INT",
-        "options": 2
-      },
-      "03h8tb2a2bylj5g4uol9vg8hq": {
-        "id": "03h8tb2a2bylj5g4uol9vg8hq",
-        "tableId": "03h8tb2a2bylj5g4uog8lpqdy",
-        "name": "total_amount",
-        "dataType": "DECIMAL(12,2)",
-        "default": "0.00",
-        "options": 8
-      },
       "03h8tb2a2hil6jzspoq8xtjpw": {
         "id": "03h8tb2a2hil6jzspoq8xtjpw",
         "tableId": "03h8tb2a2hil6jzsponk67gx7",
         "name": "budget_id",
         "dataType": "INT",
         "options": 3
-      },
-      "03h8tb2a2hil6jzspor75qzzd": {
-        "id": "03h8tb2a2hil6jzspor75qzzd",
-        "tableId": "03h8tb2a2hil6jzsponk67gx7",
-        "name": "fiscal_year",
-        "dataType": "INT",
-        "options": 8
       },
       "03h8tb2a2hil6jzspovaquc9y": {
         "id": "03h8tb2a2hil6jzspovaquc9y",
@@ -496,6 +465,34 @@
         "dataType": "DECIMAL(12,2)",
         "default": "0.00",
         "options": 8
+      },
+      "03hdpk2wp6wqxu70pdfxb2ga6": {
+        "id": "03hdpk2wp6wqxu70pdfxb2ga6",
+        "tableId": "03h8tb2a2hil6jzsponk67gx7",
+        "name": "year",
+        "dataType": "VARCHAR",
+        "options": 0
+      },
+      "03hdpk891a6r51nbzc3gzdsvh": {
+        "id": "03hdpk891a6r51nbzc3gzdsvh",
+        "tableId": "03h8tb2a2hil6jzsponk67gx7",
+        "name": "start",
+        "dataType": "DATETIME",
+        "options": 0
+      },
+      "03hdpk95m9b7bnk8t6hkomcd5": {
+        "id": "03hdpk95m9b7bnk8t6hkomcd5",
+        "tableId": "03h8tb2a2hil6jzsponk67gx7",
+        "name": "end",
+        "dataType": "DATETIME",
+        "options": 0
+      },
+      "03hdpk9zibon4b1r9wwb0hxc0": {
+        "id": "03hdpk9zibon4b1r9wwb0hxc0",
+        "tableId": "03h8tb2a2hil6jzsponk67gx7",
+        "name": "status",
+        "dataType": "BOOLEAN",
+        "options": 0
       },
       "03h8tb2a2mvoj76bc0qkdgr71": {
         "id": "03h8tb2a2mvoj76bc0qkdgr71",
@@ -885,6 +882,20 @@
         "name": "created_by",
         "dataType": "INT",
         "options": 8
+      },
+      "03hdpkiir4c77k1iib52o3yye": {
+        "id": "03hdpkiir4c77k1iib52o3yye",
+        "tableId": "03hazpjfzgugj4qugg3wpa9te",
+        "name": "earn_amount",
+        "dataType": "DATETIME",
+        "options": 0
+      },
+      "03hdpknnjlzwjz69t80hkls1z": {
+        "id": "03hdpknnjlzwjz69t80hkls1z",
+        "tableId": "03hazpjfzgugj4qugg3wpa9te",
+        "name": "desciption",
+        "dataType": "TEXT",
+        "options": 0
       }
     },
     "relationshipEntities": {
@@ -939,24 +950,6 @@
           "tableId": "03h8tb2a26ivvaaoh54hrj7sm",
           "columnIds": [
             "03h8tb2a26ivvaaoh58sxvwxw"
-          ]
-        }
-      },
-      "03h8tb2a64qihdvah3ubjsz6d": {
-        "id": "03h8tb2a64qihdvah3ubjsz6d",
-        "relationshipType": 4,
-        "onDelete": 1,
-        "onUpdate": 1,
-        "start": {
-          "tableId": "03h8tb2a2bylj5g4uog8lpqdy",
-          "columnIds": [
-            "03h8tb2a2bylj5g4uoigp8nw2"
-          ]
-        },
-        "end": {
-          "tableId": "03h8tb2a2hil6jzsponk67gx7",
-          "columnIds": [
-            "03h8tb2a2hil6jzspor75qzzd"
           ]
         }
       },
