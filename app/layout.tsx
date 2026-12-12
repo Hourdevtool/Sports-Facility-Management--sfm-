@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bai_Jamjuree, Anuphan } from "next/font/google";
+import { AppNotificationProvider } from "@/app/components/ui/AppNotificationProvider";
 import "./globals.css";
 
 // font settings
@@ -29,7 +30,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="th"
       className={`${baiJamjuree.variable} ${anuphan.variable} overflow-x-hidden`}
     >
-      <body className="bg-white">{children}</body>
+      <body className="bg-white">
+        {children}
+        <AppNotificationProvider />
+      </body>
     </html>
   );
 }

@@ -25,13 +25,11 @@ export interface PasswordFormErrors {
   currentPassword?: string;
   newPassword?: string;
   confirmPassword?: string;
-  form?: string;
 }
 
 export interface ProfilePasswordFormProps {
   values: PasswordFormValues;
   errors: PasswordFormErrors;
-  successMessage: string;
   isSaving: boolean;
   isAccountSuspended?: boolean;
   resetSignal: number;
@@ -156,7 +154,6 @@ function PasswordRuleItem({ met, label }: PasswordRuleItemProps) {
 export function ProfilePasswordForm({
   values,
   errors,
-  successMessage,
   isSaving,
   isAccountSuspended = false,
   resetSignal,
@@ -173,7 +170,6 @@ export function ProfilePasswordForm({
   const currentPasswordRef = React.useRef<HTMLInputElement>(null);
   const newPasswordRef = React.useRef<HTMLInputElement>(null);
   const confirmPasswordRef = React.useRef<HTMLInputElement>(null);
-  const formAlertRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     if (errorFocusKey === 0) return;
@@ -183,15 +179,12 @@ export function ProfilePasswordForm({
       newPasswordRef.current?.focus();
     } else if (errors.confirmPassword) {
       confirmPasswordRef.current?.focus();
-    } else if (errors.form) {
-      formAlertRef.current?.focus();
     }
   }, [
     errorFocusKey,
     errors.currentPassword,
     errors.newPassword,
     errors.confirmPassword,
-    errors.form,
   ]);
 
   const hasInput =
@@ -244,34 +237,6 @@ export function ProfilePasswordForm({
           </span>
         ) : null}
       </div>
-
-      {successMessage ? (
-        <div
-          role="status"
-          className="mt-5 flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 font-secondary text-sm text-emerald-900"
-        >
-          <CheckCircle2
-            className="mt-0.5 size-4 shrink-0 text-emerald-600"
-            aria-hidden="true"
-          />
-          <span>{successMessage}</span>
-        </div>
-      ) : null}
-
-      {errors.form ? (
-        <div
-          ref={formAlertRef}
-          tabIndex={-1}
-          role="alert"
-          className="mt-5 flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-red-50 px-4 py-3 font-secondary text-sm text-destructive outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
-        >
-          <AlertCircle
-            className="mt-0.5 size-4 shrink-0 text-destructive"
-            aria-hidden="true"
-          />
-          <span>{errors.form}</span>
-        </div>
-      ) : null}
 
       <form onSubmit={onSubmit} noValidate className="mt-6">
         <div className="space-y-5">
