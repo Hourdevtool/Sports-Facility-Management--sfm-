@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T22:51:30+07:00",
+  "generatedAt": "2026-12-13T01:20:00+07:00",
   "title": "Design System: SFM (Sports Facility Management)",
   "extensions": {
     "colorMeta": {
@@ -99,6 +99,14 @@
       "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 8px 16px; border-radius: 10px; border: 1px solid transparent; background: var(--color-button-primary, #3C55D0); color: #ffffff; font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: filter 0.2s, transform 0.2s, box-shadow 0.2s; } .ds-btn-secondary:hover { filter: brightness(1.1); } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
     },
     {
+      "name": "Gold Button",
+      "kind": "button",
+      "refersTo": "button-gold",
+      "description": "Warm gold button variant with high-contrast dark text for highlighted civic actions.",
+      "html": "<button class=\"ds-btn-gold\">ยืนยันรายการ</button>",
+      "css": ".ds-btn-gold { display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 8px 16px; border-radius: 10px; border: 1px solid transparent; background: var(--color-gold-400, #f0cb53); color: #000000; font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 0.2s, transform 0.2s, box-shadow 0.2s; } .ds-btn-gold:hover { background: var(--color-gold-500, #e5c100); } .ds-btn-gold:active { transform: scale(0.98); } .ds-btn-gold:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
       "name": "Outline Button",
       "kind": "button",
       "refersTo": "button-outline",
@@ -115,10 +123,18 @@
       "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 8px 16px; border-radius: 10px; border: 1px solid transparent; background: var(--destructive, #991b1b); color: #ffffff; font-family: var(--font-primary, 'Bai Jamjuree', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s; } .ds-btn-destructive:hover { opacity: 0.9; } .ds-btn-destructive:active { transform: scale(0.98); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(153, 27, 27, 0.25); }"
     },
     {
+      "name": "Operate Mode Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "44px flat crisp input (6px radius, white surface, slate-300 border) for admin and settings forms.",
+      "html": "<input class=\"ds-input-operate\" type=\"text\" placeholder=\"เช่น เงินอุดหนุนจากเทศบาล\" />",
+      "css": ".ds-input-operate { display: flex; width: 100%; height: 44px; padding: 8px 14px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-family: var(--font-secondary, 'Anuphan', sans-serif); font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; } .ds-input-operate::placeholder { color: #64748b; } .ds-input-operate:hover { border-color: #94a3b8; } .ds-input-operate:focus-visible { border-color: var(--color-brand-blue, #2563EB); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }"
+    },
+    {
       "name": "Text Input",
       "kind": "input",
       "refersTo": "input-default",
-      "description": "44px accessible form input with soft neutral fill and crisp blue focus ring.",
+      "description": "44px accessible default form input with soft neutral fill and crisp blue focus ring.",
       "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"กรอกชื่อ-นามสกุล\" />",
       "css": ".ds-input { display: flex; width: 100%; height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid rgba(226, 232, 240, 0.8); background: rgba(241, 245, 249, 0.85); color: #0f172a; font-family: var(--font-secondary, 'Anuphan', sans-serif); font-size: 14px; outline: none; transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s; } .ds-input::placeholder { color: #475569; } .ds-input:hover { border-color: #cbd5e1; } .ds-input:focus-visible { background: #ffffff; border-color: var(--color-brand-blue, #2563EB); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }"
     },
