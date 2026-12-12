@@ -1,5 +1,13 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
+import { getSessionFromRequest } from "@/lib/auth/session";
+import { checkRateLimit } from "@/lib/rate-limit";
+import type { SessionPayload } from "@/types/auth";
+import type {
+  GuardResult,
+  ProtectedJsonOptions,
+  ProtectedRequestOptions,
+} from "@/types/http";
 
 // สั่งเบราว์เซอร์/proxy ห้าม cache ข้อมูล API
 const NO_STORE_HEADERS = {
@@ -74,4 +82,76 @@ export async function readJsonBody(
   } catch {
     return { ok: false, status: 400, message: "รูปแบบ JSON ไม่ถูกต้อง" };
   }
+}
+
+// ด่านตรวจคำขอที่ต้องเข้าสู่ระบบ (ใช้ได้ทุก role; ไม่ส่ง roles = อนุญาตทุก role ที่ login แล้ว)
+export async function guardProtectedRequest(
+  req: NextRequest,
+  options: ProtectedRequestOptions = {}
+): Promise<GuardResult<{ readonly session: SessionPayload }>> {
+  // 1. ตรวจ Origin (กัน CSRF เมื่อเปิดใช้งาน)
+  if (options.checkOrigin && !isTrustedOrigin(req)) {
+    return {
+      ok: false,
+      response: jsonError("คำขอไม่ได้มาจากแหล่งที่อนุญาต", 403),
+    };
+  }
+
+  // 2. ตรวจ Rate Limit ตาม IP (ถ้ากำหนดไว้)
+  if (options.rateLimit) {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(
+      `${options.rateLimit.key}:ip:${ip}`,
+      options.rateLimit.limit,
+      options.rateLimit.windowMs
+    );
+    if (!limit.allowed) {
+      return {
+        ok: false,
+        response: jsonError(
+          "ส่งคำขอถี่เกินไป กรุณารอสักครู่",
+          429,
+          limit.retryAfterSeconds
+        ),
+      };
+    }
+  }
+
+  // 3. ตรวจ Session จาก Cookie
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return { ok: false, response: jsonError("กรุณาเข้าสู่ระบบ", 401) };
+  }
+
+  // 4. ตรวจสิทธิ์ตาม Role ที่อนุญาต
+  if (
+    options.roles &&
+    options.roles.length > 0 &&
+    !options.roles.includes(session.role)
+  ) {
+    return { ok: false, response: jsonError("ไม่มีสิทธิ์เข้าถึงข้อมูลนี้", 403) };
+  }
+
+  return { ok: true, session };
+}
+
+// ด่านตรวจคำขอแก้ไขข้อมูลที่มี JSON Body (เปิดตรวจ Origin เป็นค่าเริ่มต้น + ใช้ได้ทุก role)
+export async function guardProtectedJson(
+  req: NextRequest,
+  options: ProtectedJsonOptions = {}
+): Promise<GuardResult<{ readonly session: SessionPayload; readonly body: unknown }>> {
+  // 1. ตรวจ Origin + Rate Limit + Session/Role
+  const authCheck = await guardProtectedRequest(req, {
+    ...options,
+    checkOrigin: options.checkOrigin ?? true,
+  });
+  if (!authCheck.ok) return authCheck;
+
+  // 2. ตรวจ Content-Type, ขนาด และแปลง JSON Body
+  const body = await readJsonBody(req, options.maxBytes);
+  if (!body.ok) {
+    return { ok: false, response: jsonError(body.message, body.status) };
+  }
+
+  return { ok: true, session: authCheck.session, body: body.data };
 }
