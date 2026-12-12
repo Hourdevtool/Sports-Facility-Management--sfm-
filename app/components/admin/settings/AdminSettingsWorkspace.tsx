@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { CalendarRange, Lock, LockOpen, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarRange,
+  Clock,
+  Lock,
+  LockOpen,
+  Plus,
+  TriangleAlert,
+} from "lucide-react";
 
 import {
   BudgetTrancheForm,
@@ -14,8 +22,10 @@ import {
 import { FiscalYearSheetForm } from "@/app/components/admin/settings/FiscalYearSheetForm";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import {
+  FISCAL_YEAR_EXPIRY_WARNING_DAYS,
   formatBaht,
   formatThaiShortDate,
+  getFiscalYearExpiryAlert,
   getFiscalYearOptions,
 } from "@/lib/budget/format";
 import { notify } from "@/lib/notify";
@@ -83,6 +93,19 @@ export function AdminSettingsWorkspace({
   const [editingTrancheId, setEditingTrancheId] = React.useState<string | null>(
     null
   );
+  const [highlightInspector, setHighlightInspector] =
+    React.useState<boolean>(false);
+  const inspectorRef = React.useRef<HTMLElement | null>(null);
+
+  // เปิดฟอร์มสร้างปีงบใหม่พร้อมเลื่อนสายตา/ไฮไลต์ไปยังแผงด้านขวาอย่างต่อเนื่อง
+  const handleFocusCreateNewYear = () => {
+    setEditingTrancheId(null);
+    setCreatingNewYear(true);
+    setInspectorTab("fiscal");
+    setHighlightInspector(true);
+    inspectorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.setTimeout(() => setHighlightInspector(false), 900);
+  };
 
   const selectedYear = React.useMemo(
     () =>
@@ -109,6 +132,42 @@ export function AdminSettingsWorkspace({
     const existingSet = new Set(existingYears);
     return getFiscalYearOptions().some((year) => !existingSet.has(year));
   }, [existingYears]);
+
+  // ตรวจสถานะวันสิ้นสุดของปีงบประมาณที่เปิดใช้งานอยู่ (แจ้งเตือนล่วงหน้า 7 วัน)
+  const expiryAlert = React.useMemo(
+    () => getFiscalYearExpiryAlert(fiscalYears),
+    [fiscalYears]
+  );
+
+  // แจ้งเตือนผ่าน Toast 1 ครั้งเมื่อปีงบประมาณใกล้สิ้นสุด (≤ 7 วัน) หรือเลยกำหนดแล้ว
+  React.useEffect(() => {
+    if (!expiryAlert || expiryAlert.urgency === "no_active") return;
+
+    if (expiryAlert.urgency === "expiring_soon") {
+      const remainLabel =
+        expiryAlert.daysRemaining === 0
+          ? "วันนี้"
+          : `อีก ${expiryAlert.daysRemaining} วัน`;
+      notify.warning(
+        `ปีงบประมาณ ${expiryAlert.fiscalYear} จะสิ้นสุดใน${remainLabel}`,
+        {
+          id: "fiscal-year-expiry-alert",
+          description: `สิ้นสุดวันที่ ${formatThaiShortDate(expiryAlert.endDate ?? "")} กรุณากำหนดปีงบประมาณใหม่ล่วงหน้าเพื่อให้ระบบใช้งานได้ต่อเนื่อง`,
+          duration: 7000,
+        }
+      );
+      return;
+    }
+
+    notify.warning(
+      `ปีงบประมาณ ${expiryAlert.fiscalYear} เลยวันสิ้นสุดแล้ว`,
+      {
+        id: "fiscal-year-expiry-alert",
+        description: `สิ้นสุดเมื่อ ${formatThaiShortDate(expiryAlert.endDate ?? "")} กรุณากำหนดและเปิดใช้งานปีงบประมาณใหม่`,
+        duration: 7000,
+      }
+    );
+  }, [expiryAlert]);
 
   const totalAllocated = React.useMemo(() => {
     if (!selectedYear) return 0;
@@ -151,14 +210,25 @@ export function AdminSettingsWorkspace({
       }
 
       const created = json.data.fiscalYear;
-      // เพิ่มปีใหม่เข้า state และเรียงจากปีล่าสุดไปเก่าสุด
+      // เพิ่มปีใหม่เข้า state; ถ้าปีใหม่เปิดใช้งาน (active) ให้ปรับปีอื่นเป็น closed ตามกฎ DB
       setFiscalYears((prev) =>
-        [created, ...prev].sort((a, b) => b.fiscalYear.localeCompare(a.fiscalYear))
+        [
+          created,
+          ...prev.map((item) =>
+            created.status === "active"
+              ? { ...item, status: "closed" as const }
+              : item
+          ),
+        ].sort((a, b) => b.fiscalYear.localeCompare(a.fiscalYear))
       );
       setSelectedYearId(created.id);
       setCreatingNewYear(false);
-      setInspectorTab("tranche");
-      notify.success(`สร้างปีงบประมาณ ${created.fiscalYear} เรียบร้อยแล้ว`);
+      setInspectorTab(created.status === "closed" ? "fiscal" : "tranche");
+      notify.success(
+        created.status === "closed"
+          ? `สร้างปีงบประมาณ ${created.fiscalYear} แล้ว (ปิดปีงบอัตโนมัติเนื่องจากเลยวันสิ้นสุด)`
+          : `สร้างปีงบประมาณ ${created.fiscalYear} เรียบร้อยแล้ว`
+      );
     } catch {
       notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
     } finally {
@@ -203,6 +273,8 @@ export function AdminSettingsWorkspace({
       }
 
       const updated = json.data.fiscalYear;
+      const autoClosed =
+        selectedYear.status === "active" && updated.status === "closed";
       setFiscalYears((prev) =>
         prev.map((item) =>
           item.id === updated.id
@@ -215,7 +287,14 @@ export function AdminSettingsWorkspace({
             : item
         )
       );
-      notify.success(`อัปเดตช่วงวันที่ปีงบประมาณ ${selectedYear.fiscalYear} เรียบร้อยแล้ว`);
+      if (autoClosed) {
+        setEditingTrancheId(null);
+      }
+      notify.success(
+        autoClosed
+          ? `อัปเดตช่วงวันที่ปีงบประมาณ ${selectedYear.fiscalYear} แล้ว (ปิดปีงบอัตโนมัติเนื่องจากเลยวันสิ้นสุด)`
+          : `อัปเดตช่วงวันที่ปีงบประมาณ ${selectedYear.fiscalYear} เรียบร้อยแล้ว`
+      );
     } catch {
       notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
     }
@@ -233,7 +312,7 @@ export function AdminSettingsWorkspace({
         : `เปิดใช้งานปีงบประมาณ ${selectedYear.fiscalYear} อีกครั้ง?`,
       description: isClosing
         ? "เมื่อปิดปีงบประมาณแล้ว จะไม่สามารถเพิ่มหรือลบรายการก้อนงบได้ และจะแสดงเป็นข้อมูลย้อนหลังแบบอ่านอย่างเดียว"
-        : "เมื่อเปิดใช้งานอีกครั้ง จะสามารถเพิ่มหรือแก้ไขรายการก้อนงบประมาณในปีนี้ได้",
+        : "เมื่อเปิดใช้งานปีนี้ ปีงบประมาณอื่นที่เปิดอยู่จะถูกปิดอัตโนมัติ (เปิดใช้งานได้ครั้งละ 1 ปี)",
       confirmText: isClosing ? "ปิดปีงบประมาณ" : "เปิดใช้งานอีกครั้ง",
       cancelText: "ยกเลิก",
       tone: isClosing ? "warning" : "primary",
@@ -268,10 +347,17 @@ export function AdminSettingsWorkspace({
       }
 
       const updated = json.data.fiscalYear;
+      // ถ้าเปิดใช้งานปีนี้ ให้ปิดปีอื่นทั้งหมดใน state ให้ตรงกับ DB
       setFiscalYears((prev) =>
-        prev.map((item) =>
-          item.id === updated.id ? { ...item, status: updated.status } : item
-        )
+        prev.map((item) => {
+          if (item.id === updated.id) {
+            return { ...item, status: updated.status };
+          }
+          if (updated.status === "active") {
+            return { ...item, status: "closed" };
+          }
+          return item;
+        })
       );
       if (updated.status === "closed") {
         setEditingTrancheId(null);
@@ -561,6 +647,152 @@ export function AdminSettingsWorkspace({
           </div>
         </header>
 
+        {/* Data-Bound Fiscal Year Expiry / Missing Active Alert */}
+        {expiryAlert ? (() => {
+          const isSoon = expiryAlert.urgency === "expiring_soon";
+          const isExpired = expiryAlert.urgency === "expired";
+          const overdueDays =
+            isExpired && expiryAlert.daysRemaining !== null
+              ? Math.abs(expiryAlert.daysRemaining)
+              : null;
+          const remainingRatio =
+            isSoon && expiryAlert.daysRemaining !== null
+              ? Math.max(
+                  0.08,
+                  Math.min(
+                    1,
+                    (FISCAL_YEAR_EXPIRY_WARNING_DAYS -
+                      expiryAlert.daysRemaining +
+                      1) /
+                      (FISCAL_YEAR_EXPIRY_WARNING_DAYS + 1)
+                  )
+                )
+              : 1;
+
+          const statusPillText = isSoon
+            ? expiryAlert.daysRemaining === 0
+              ? "สิ้นสุดวันนี้"
+              : `เหลือ ${expiryAlert.daysRemaining} วัน`
+            : isExpired
+              ? overdueDays
+                ? `เลยกำหนด ${overdueDays} วัน`
+                : "เลยกำหนดแล้ว"
+              : "ยังไม่เปิดปีงบ";
+
+          const headlineText = isSoon
+            ? `ปีงบประมาณ ${expiryAlert.fiscalYear} กำลังจะสิ้นสุดวันที่ ${formatThaiShortDate(expiryAlert.endDate ?? "")}`
+            : isExpired
+              ? `ปีงบประมาณ ${expiryAlert.fiscalYear} สิ้นสุดไปแล้วเมื่อ ${formatThaiShortDate(expiryAlert.endDate ?? "")}`
+              : "ยังไม่มีปีงบประมาณที่เปิดใช้งานอยู่ในระบบ";
+
+          const descriptionText =
+            expiryAlert.urgency === "no_active"
+              ? "กำหนดปีงบใหม่หรือเปิดใช้งานปีงบประมาณ เพื่อเปิดรับการบันทึกและเบิกจ่ายงบ"
+              : "กำหนดปีงบประมาณใหม่ล่วงหน้า เพื่อไม่ให้การบันทึกงบและคำขอเบิกจ่ายหยุดชะงัก";
+
+          return (
+            <div
+              key={`${expiryAlert.urgency}-${expiryAlert.fiscalYear ?? "none"}`}
+              role="alert"
+              className={cn(
+                "sfm-alert-enter relative overflow-hidden border-b px-5 py-4 text-slate-950 sm:px-8",
+                isSoon
+                  ? "border-gold-300 bg-gold-50"
+                  : "border-red-200 bg-red-50/60"
+              )}
+            >
+              <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+                <div className="flex items-start gap-3">
+                  {/* Animated Status Beacon */}
+                  <div className="relative mt-0.5 flex size-9 shrink-0 items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "sfm-beacon-ping absolute inset-0 rounded-full",
+                        isSoon ? "bg-gold-400" : "bg-red-400"
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "relative inline-flex size-9 items-center justify-center rounded-full",
+                        isSoon
+                          ? "bg-gold-200/90 text-gold-800"
+                          : "bg-red-100 text-destructive"
+                      )}
+                    >
+                      {isSoon ? (
+                        <Clock className="size-4" strokeWidth={2} aria-hidden="true" />
+                      ) : (
+                        <TriangleAlert
+                          className="size-4"
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>
+                  </div>
+
+                  {/* Scannable Countdown Pill + Clear 2-Line Copy */}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={cn(
+                          "inline-flex items-center rounded-full px-2.5 py-0.5 font-primary text-xs font-bold tabular-nums",
+                          isSoon
+                            ? "bg-gold-400/80 text-gold-900"
+                            : "bg-red-800 text-white"
+                        )}
+                      >
+                        {statusPillText}
+                      </span>
+                      <p className="font-primary text-sm font-bold leading-snug text-slate-950">
+                        {headlineText}
+                      </p>
+                    </div>
+                    <p className="font-secondary text-xs leading-relaxed text-slate-700">
+                      {descriptionText}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Responsive Touch-Friendly CTA (44px full-width on mobile, crisp inline on desktop) */}
+                {hasAvailableYears ? (
+                  <button
+                    type="button"
+                    onClick={handleFocusCreateNewYear}
+                    className={cn(
+                      "group inline-flex h-11 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] px-4 font-primary text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 sm:h-9 sm:w-auto",
+                      isSoon
+                        ? "bg-gold-400 text-gold-900 hover:bg-gold-500"
+                        : "bg-red-800 text-white hover:bg-red-900"
+                    )}
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>กำหนดปีงบใหม่</span>
+                    <ArrowRight
+                      className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : null}
+              </div>
+
+              {/* 7-Day Visual Countdown Track (GPU scaleX) */}
+              {isSoon ? (
+                <div
+                  aria-hidden="true"
+                  className="absolute right-0 bottom-0 left-0 h-[3px] bg-gold-200/70"
+                >
+                  <div
+                    className="sfm-bar-reveal h-full bg-gold-500"
+                    style={{ width: `${Math.round(remainingRatio * 100)}%` }}
+                  />
+                </div>
+              ) : null}
+            </div>
+          );
+        })() : null}
+
         {/* Quiet Editorial Financial Strip */}
         <section
           aria-label="สรุปสถานะงบประมาณ"
@@ -638,8 +870,12 @@ export function AdminSettingsWorkspace({
 
       {/* Right Full-Height Inspector Pane (#F8FAFC, Edge-to-Edge, Zero Cards) */}
       <aside
+        ref={inspectorRef}
         aria-label="แผงจัดการปีงบประมาณและก้อนงบ"
-        className="flex w-full shrink-0 flex-col border-t border-slate-200/80 bg-[#F8FAFC] xl:sticky xl:top-0 xl:h-dvh xl:w-[400px] xl:border-t-0 xl:border-l 2xl:w-[420px]"
+        className={cn(
+          "flex w-full shrink-0 flex-col border-t border-slate-200/80 bg-[#F8FAFC] transition-shadow duration-300 xl:sticky xl:top-0 xl:h-dvh xl:w-[400px] xl:border-t-0 xl:border-l 2xl:w-[420px]",
+          highlightInspector && "ring-2 ring-inset ring-brand-blue/45"
+        )}
       >
         {/* Inspector Segmented Switcher */}
         <div className="flex h-16 shrink-0 items-center border-b border-slate-200/80 px-6">

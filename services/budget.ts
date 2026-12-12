@@ -1,5 +1,5 @@
 import "server-only"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, ne, sql } from "drizzle-orm"
 import { db } from "@/db/drizzle"
 import { tb_budgets,tb_budgets_detail } from "@/db/schema/budgets";
 import { tb_users } from "@/db/schema/users";
@@ -28,6 +28,21 @@ function parseIsoDateToUtcStart(dateStr: string): Date | null {
 
 function toIsoDateString(date: Date): string {
     return date.toISOString().slice(0, 10);
+}
+
+// คืนวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD ตามเวลาประเทศไทย (Asia/Bangkok)
+function getTodayIsoBangkok(): string {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Bangkok",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(new Date());
+}
+
+// ตรวจว่าวันสิ้นสุดปีงบประมาณผ่านพ้นวันปัจจุบันไปแล้วหรือไม่
+function isPastEndDate(endDateIso: string): boolean {
+    return endDateIso < getTodayIsoBangkok();
 }
 
 
@@ -157,25 +172,40 @@ export async function createFiscalYear(
 
     const start = parseIsoDateToUtcStart(startDate)!;
     const end = parseIsoDateToUtcStart(endDate)!;
+    // ถ้าวันสิ้นสุดเลยวันปัจจุบันไปแล้ว ให้ปิดปีงบประมาณอัตโนมัติทันที
+    const isActive = !isPastEndDate(endDate);
 
-    const [result] = await db.insert(tb_budgets).values({
-        year: fiscalYear,
-        allocated_amount: 0,
-        remaining_amout: 0,
-        start,
-        end,
-        status: true,
+    // ถ้าปีใหม่นี้เปิดใช้งาน (status = true) ให้ปิดปีงบประมาณอื่นทั้งหมดใน transaction เดียว
+    // เพื่อให้มีปีที่เปิดใช้งาน (status = 1) ได้เพียง 1 รายการเท่านั้น
+    const insertedId = await db.transaction(async (tx) => {
+        if (isActive) {
+            await tx
+                .update(tb_budgets)
+                .set({ status: false })
+                .where(eq(tb_budgets.status, true));
+        }
+
+        const [result] = await tx.insert(tb_budgets).values({
+            year: fiscalYear,
+            allocated_amount: 0,
+            remaining_amout: 0,
+            start,
+            end,
+            status: isActive,
+        });
+
+        return result.insertId;
     });
 
     return {
         ok: true,
         data: {
             fiscalYear: {
-                id: String(result.insertId),
+                id: String(insertedId),
                 fiscalYear,
                 startDate,
                 endDate,
-                status: "active",
+                status: isActive ? "active" : "closed",
                 usedAmount: 0,
                 tranches: [],
             },
@@ -269,19 +299,33 @@ export async function updateFiscalYear(
   const nextEnd = parsed.data.endDate
     ? parseIsoDateToUtcStart(parsed.data.endDate)!
     : existing.end;
+  // ถ้าระบุ status มาโดยตรง (เช่น กดเปิด/ปิดเอง) ให้ยึดตามนั้น;
+  // ถ้าแก้แค่วันที่และวันสิ้นสุดใหม่เลยวันปัจจุบันไปแล้ว ให้ปิดปีงบอัตโนมัติ
   const nextStatusBool =
     parsed.data.status !== undefined
       ? parsed.data.status === "active"
-      : existing.status;
+      : parsed.data.endDate && isPastEndDate(parsed.data.endDate)
+        ? false
+        : existing.status;
 
-  await db
-    .update(tb_budgets)
-    .set({
-      start: nextStart,
-      end: nextEnd,
-      status: nextStatusBool,
-    })
-    .where(eq(tb_budgets.budget_id, budgetId));
+  // อัปเดตปีนี้ และหากเปลี่ยนเป็นเปิดใช้งาน (status = true) ให้ปิดปีอื่นทั้งหมดใน transaction เดียว
+  await db.transaction(async (tx) => {
+    if (nextStatusBool) {
+      await tx
+        .update(tb_budgets)
+        .set({ status: false })
+        .where(and(eq(tb_budgets.status, true), ne(tb_budgets.budget_id, budgetId)));
+    }
+
+    await tx
+      .update(tb_budgets)
+      .set({
+        start: nextStart,
+        end: nextEnd,
+        status: nextStatusBool,
+      })
+      .where(eq(tb_budgets.budget_id, budgetId));
+  });
 
   return {
     ok: true,

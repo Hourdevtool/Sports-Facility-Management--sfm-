@@ -90,3 +90,14 @@ export interface UpdateBudgetTrancheInput extends CreateBudgetTranchePayload {
   readonly fiscalYearId: string;
   readonly trancheId: string;
 }
+
+// ระดับความเร่งด่วนของการแจ้งเตือนปีงบประมาณ
+export type FiscalYearExpiryUrgency = "expiring_soon" | "expired" | "no_active";
+
+// ข้อมูลแจ้งเตือนสถานะวันสิ้นสุดปีงบประมาณ (ผูกกับข้อมูลจริงของปีที่เปิดใช้งาน)
+export interface FiscalYearExpiryAlert {
+  readonly urgency: FiscalYearExpiryUrgency;
+  readonly fiscalYear: string | null;
+  readonly endDate: string | null;
+  readonly daysRemaining: number | null;
+}

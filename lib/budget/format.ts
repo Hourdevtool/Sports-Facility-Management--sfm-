@@ -1,3 +1,18 @@
+import type { FiscalYearExpiryAlert, FiscalYearRecord } from "@/types/budget";
+
+// จำนวนวันล่วงหน้าก่อนสิ้นสุดปีงบประมาณที่จะแจ้งเตือน (1 สัปดาห์)
+export const FISCAL_YEAR_EXPIRY_WARNING_DAYS = 7;
+
+// คืนวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD ตามเวลาประเทศไทย (Asia/Bangkok)
+export function getTodayIsoBangkok(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 /**
  * คำนวณปีงบประมาณไทยปัจจุบัน (พ.ศ.) อิงเวลาประเทศไทย (UTC+7)
  * ปีงบประมาณไทยเริ่ม 1 ตุลาคม – 30 กันยายน
@@ -92,4 +107,53 @@ export function getDefaultDatesForThaiFiscalYear(thaiYear: string): {
     startDate: `${ceYear - 1}-10-01`,
     endDate: `${ceYear}-09-30`,
   };
+}
+
+// คำนวณส่วนต่างจำนวนวันระหว่างสองวันที่แบบ ISO (YYYY-MM-DD)
+function diffIsoDays(fromIso: string, toIso: string): number | null {
+  const fromMs = Date.parse(`${fromIso}T00:00:00.000Z`);
+  const toMs = Date.parse(`${toIso}T00:00:00.000Z`);
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) return null;
+  return Math.round((toMs - fromMs) / 86_400_000);
+}
+
+// ตรวจสอบปีงบประมาณที่เปิดใช้งานอยู่ว่าใกล้สิ้นสุด (≤ 7 วัน), เลยกำหนดแล้ว หรือยังไม่มีปีที่เปิดใช้งาน
+export function getFiscalYearExpiryAlert(
+  fiscalYears: readonly FiscalYearRecord[],
+  warningDays = FISCAL_YEAR_EXPIRY_WARNING_DAYS,
+  todayIso: string = getTodayIsoBangkok()
+): FiscalYearExpiryAlert | null {
+  const activeYear = fiscalYears.find((item) => item.status === "active");
+
+  if (!activeYear) {
+    return {
+      urgency: "no_active",
+      fiscalYear: null,
+      endDate: null,
+      daysRemaining: null,
+    };
+  }
+
+  const daysRemaining = diffIsoDays(todayIso, activeYear.endDate);
+  if (daysRemaining === null) return null;
+
+  if (daysRemaining < 0) {
+    return {
+      urgency: "expired",
+      fiscalYear: activeYear.fiscalYear,
+      endDate: activeYear.endDate,
+      daysRemaining,
+    };
+  }
+
+  if (daysRemaining <= warningDays) {
+    return {
+      urgency: "expiring_soon",
+      fiscalYear: activeYear.fiscalYear,
+      endDate: activeYear.endDate,
+      daysRemaining,
+    };
+  }
+
+  return null;
 }
