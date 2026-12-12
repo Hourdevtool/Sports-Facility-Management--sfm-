@@ -3,9 +3,16 @@
 import * as React from "react";
 import { CalendarRange, Lock, LockOpen, Plus } from "lucide-react";
 
-import { BudgetTrancheForm } from "@/app/components/admin/settings/BudgetTrancheForm";
-import { BudgetTrancheLedger } from "@/app/components/admin/settings/BudgetTrancheLedger";
+import {
+  BudgetTrancheForm,
+  BudgetTrancheFormSkeleton,
+} from "@/app/components/admin/settings/BudgetTrancheForm";
+import {
+  BudgetTrancheLedger,
+  BudgetTrancheLedgerSkeleton,
+} from "@/app/components/admin/settings/BudgetTrancheLedger";
 import { FiscalYearSheetForm } from "@/app/components/admin/settings/FiscalYearSheetForm";
+import { Skeleton } from "@/app/components/ui/skeleton";
 import {
   formatBaht,
   formatThaiShortDate,
@@ -15,15 +22,20 @@ import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type {
   AddBudgetTrancheInput,
+  BudgetTranche,
+  CreateBudgetTranchePayload,
   CreateFiscalYearInput,
   FiscalYearRecord,
+  UpdateBudgetTrancheInput,
+  UpdatedFiscalYearDTO,
   UpdateFiscalYearDatesInput,
 } from "@/types/budget";
+import type { ApiResponse } from "@/types/http";
 
 type InspectorTab = "fiscal" | "tranche";
 
 export interface AdminSettingsWorkspaceProps {
-  readonly fiscalYears?: readonly FiscalYearRecord[];
+  readonly initialFiscalYears?: readonly FiscalYearRecord[];
   readonly onCreateFiscalYear?: (
     input: CreateFiscalYearInput
   ) => void | Promise<void>;
@@ -37,6 +49,9 @@ export interface AdminSettingsWorkspaceProps {
   readonly onAddBudgetTranche?: (
     input: AddBudgetTrancheInput
   ) => void | Promise<void>;
+  readonly onUpdateBudgetTranche?: (
+    input: UpdateBudgetTrancheInput
+  ) => void | Promise<void>;
   readonly onDeleteBudgetTranche?: (
     fiscalYearId: string,
     trancheId: string
@@ -44,22 +59,30 @@ export interface AdminSettingsWorkspaceProps {
 }
 
 export function AdminSettingsWorkspace({
-  fiscalYears = [],
+  initialFiscalYears = [],
   onCreateFiscalYear,
   onUpdateFiscalYearDates,
   onToggleFiscalYearStatus,
   onAddBudgetTranche,
+  onUpdateBudgetTranche,
   onDeleteBudgetTranche,
 }: AdminSettingsWorkspaceProps = {}) {
+  // เก็บรายการปีงบประมาณใน state โดยเริ่มจากข้อมูลที่ Server โหลดมาให้
+  const [fiscalYears, setFiscalYears] =
+    React.useState<readonly FiscalYearRecord[]>(initialFiscalYears);
   const [selectedYearId, setSelectedYearId] = React.useState<string | null>(
-    fiscalYears[0]?.id ?? null
+    initialFiscalYears[0]?.id ?? null
   );
   const [inspectorTab, setInspectorTab] = React.useState<InspectorTab>(
-    fiscalYears.length > 0 ? "tranche" : "fiscal"
+    initialFiscalYears.length > 0 ? "tranche" : "fiscal"
   );
   const [creatingNewYear, setCreatingNewYear] = React.useState<boolean>(false);
+  const [isCreatingYear, setIsCreatingYear] = React.useState<boolean>(false);
   const [isSubmittingTranche, setIsSubmittingTranche] =
     React.useState<boolean>(false);
+  const [editingTrancheId, setEditingTrancheId] = React.useState<string | null>(
+    null
+  );
 
   const selectedYear = React.useMemo(
     () =>
@@ -67,6 +90,14 @@ export function AdminSettingsWorkspace({
       fiscalYears[0] ??
       null,
     [fiscalYears, selectedYearId]
+  );
+
+  // รายการก้อนงบประมาณที่กำลังเปิดแก้ไขอยู่ในแผงด้านขวา
+  const editingTranche = React.useMemo(
+    () =>
+      selectedYear?.tranches.find((item) => item.id === editingTrancheId) ??
+      null,
+    [selectedYear, editingTrancheId]
   );
 
   const existingYears = React.useMemo(
@@ -91,35 +122,111 @@ export function AdminSettingsWorkspace({
       ? Math.min(100, Math.round((usedAmount / totalAllocated) * 100))
       : 0;
 
+  // บันทึกปีงบประมาณใหม่ผ่าน POST /api/admin/budgets
   const handleCreateYear = async (data: CreateFiscalYearInput) => {
-    if (!onCreateFiscalYear) {
-      notify.info("ยังไม่ได้เชื่อมต่อ API บันทึกปีงบประมาณ");
+    if (isCreatingYear) return;
+
+    if (onCreateFiscalYear) {
+      await onCreateFiscalYear(data);
+      setCreatingNewYear(false);
+      setInspectorTab("tranche");
       return;
     }
 
-    await onCreateFiscalYear(data);
-    setCreatingNewYear(false);
-    setInspectorTab("tranche");
+    setIsCreatingYear(true);
+    try {
+      const res = await fetch("/api/admin/budgets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+
+      const json = (await res.json()) as ApiResponse<{
+        readonly fiscalYear: FiscalYearRecord;
+      }>;
+
+      if (!res.ok || !json.ok) {
+        notify.error(json.ok ? "สร้างปีงบประมาณไม่สำเร็จ" : json.message);
+        return;
+      }
+
+      const created = json.data.fiscalYear;
+      // เพิ่มปีใหม่เข้า state และเรียงจากปีล่าสุดไปเก่าสุด
+      setFiscalYears((prev) =>
+        [created, ...prev].sort((a, b) => b.fiscalYear.localeCompare(a.fiscalYear))
+      );
+      setSelectedYearId(created.id);
+      setCreatingNewYear(false);
+      setInspectorTab("tranche");
+      notify.success(`สร้างปีงบประมาณ ${created.fiscalYear} เรียบร้อยแล้ว`);
+    } catch {
+      notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setIsCreatingYear(false);
+    }
   };
 
+  // อัปเดตช่วงวันเปิด-ปิดของปีงบประมาณผ่าน PATCH /api/admin/budgets/[id]
   const handleUpdateYearDates = async (data: CreateFiscalYearInput) => {
     if (!selectedYear) return;
-    if (!onUpdateFiscalYearDates) {
-      notify.info("ยังไม่ได้เชื่อมต่อ API แก้ไขช่วงวันที่ปีงบประมาณ");
+    if (onUpdateFiscalYearDates) {
+      await onUpdateFiscalYearDates({
+        fiscalYearId: selectedYear.id,
+        startDate: data.startDate,
+        endDate: data.endDate,
+      });
       return;
     }
 
-    await onUpdateFiscalYearDates({
-      fiscalYearId: selectedYear.id,
-      startDate: data.startDate,
-      endDate: data.endDate,
-    });
+    try {
+      const res = await fetch(
+        `/api/admin/budgets/${encodeURIComponent(selectedYear.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            startDate: data.startDate,
+            endDate: data.endDate,
+          }),
+        }
+      );
+
+      const json = (await res.json()) as ApiResponse<{
+        readonly fiscalYear: UpdatedFiscalYearDTO;
+      }>;
+
+      if (!res.ok || !json.ok) {
+        notify.error(
+          json.ok ? "แก้ไขช่วงวันที่ปีงบประมาณไม่สำเร็จ" : json.message
+        );
+        return;
+      }
+
+      const updated = json.data.fiscalYear;
+      setFiscalYears((prev) =>
+        prev.map((item) =>
+          item.id === updated.id
+            ? {
+                ...item,
+                startDate: updated.startDate,
+                endDate: updated.endDate,
+                status: updated.status,
+              }
+            : item
+        )
+      );
+      notify.success(`อัปเดตช่วงวันที่ปีงบประมาณ ${selectedYear.fiscalYear} เรียบร้อยแล้ว`);
+    } catch {
+      notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
+    }
   };
 
+  // สลับสถานะเปิด/ปิดปีงบประมาณผ่าน PATCH /api/admin/budgets/[id]
   const handleRequestToggleStatus = async () => {
     if (!selectedYear) return;
 
     const isClosing = selectedYear.status === "active";
+    const nextStatus = isClosing ? "closed" : "active";
     const confirmed = await notify.confirm({
       title: isClosing
         ? `ยืนยันการปิดปีงบประมาณ ${selectedYear.fiscalYear}?`
@@ -134,51 +241,220 @@ export function AdminSettingsWorkspace({
 
     if (!confirmed) return;
 
-    if (!onToggleFiscalYearStatus) {
-      notify.info("ยังไม่ได้เชื่อมต่อ API เปลี่ยนสถานะปีงบประมาณ");
+    if (onToggleFiscalYearStatus) {
+      await onToggleFiscalYearStatus(selectedYear.id, nextStatus);
       return;
     }
 
-    await onToggleFiscalYearStatus(
-      selectedYear.id,
-      isClosing ? "closed" : "active"
-    );
+    try {
+      const res = await fetch(
+        `/api/admin/budgets/${encodeURIComponent(selectedYear.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+
+      const json = (await res.json()) as ApiResponse<{
+        readonly fiscalYear: UpdatedFiscalYearDTO;
+      }>;
+
+      if (!res.ok || !json.ok) {
+        notify.error(
+          json.ok ? "เปลี่ยนสถานะปีงบประมาณไม่สำเร็จ" : json.message
+        );
+        return;
+      }
+
+      const updated = json.data.fiscalYear;
+      setFiscalYears((prev) =>
+        prev.map((item) =>
+          item.id === updated.id ? { ...item, status: updated.status } : item
+        )
+      );
+      if (updated.status === "closed") {
+        setEditingTrancheId(null);
+      }
+      notify.success(
+        updated.status === "closed"
+          ? `ปิดปีงบประมาณ ${selectedYear.fiscalYear} เรียบร้อยแล้ว`
+          : `เปิดใช้งานปีงบประมาณ ${selectedYear.fiscalYear} อีกครั้งแล้ว`
+      );
+    } catch {
+      notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
+    }
   };
 
-  const handleAddTranche = async (data: {
-    readonly amount: number;
-    readonly receivedDate: string;
-    readonly source: string;
-    readonly description: string;
-  }) => {
-    if (!selectedYear || selectedYear.status === "closed") return;
-    if (!onAddBudgetTranche) {
-      notify.info("ยังไม่ได้เชื่อมต่อ API บันทึกก้อนงบประมาณ");
-      return;
-    }
+  // เพิ่มรายละเอียดก้อนงบประมาณผ่าน POST /api/admin/budgets/[id]/tranches
+  const handleAddTranche = async (
+    data: CreateBudgetTranchePayload
+  ): Promise<boolean> => {
+    if (!selectedYear || selectedYear.status === "closed") return false;
 
     setIsSubmittingTranche(true);
     try {
-      await onAddBudgetTranche({
-        fiscalYearId: selectedYear.id,
-        amount: data.amount,
-        receivedDate: data.receivedDate,
-        source: data.source,
-        description: data.description,
-      });
+      if (onAddBudgetTranche) {
+        await onAddBudgetTranche({
+          fiscalYearId: selectedYear.id,
+          amount: data.amount,
+          receivedDate: data.receivedDate,
+          source: data.source,
+          description: data.description,
+        });
+        return true;
+      }
+
+      const res = await fetch(
+        `/api/admin/budgets/${encodeURIComponent(selectedYear.id)}/tranches`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      );
+
+      const json = (await res.json()) as ApiResponse<{
+        readonly tranche: BudgetTranche;
+      }>;
+
+      if (!res.ok || !json.ok) {
+        notify.error(json.ok ? "บันทึกก้อนงบประมาณไม่สำเร็จ" : json.message);
+        return false;
+      }
+
+      const createdTranche = json.data.tranche;
+      setFiscalYears((prev) =>
+        prev.map((item) =>
+          item.id === selectedYear.id
+            ? {
+                ...item,
+                tranches: [createdTranche, ...item.tranches].sort((a, b) =>
+                  b.receivedDate.localeCompare(a.receivedDate)
+                ),
+              }
+            : item
+        )
+      );
+      notify.success("บันทึกก้อนงบประมาณเรียบร้อยแล้ว");
+      return true;
+    } catch {
+      notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
+      return false;
     } finally {
       setIsSubmittingTranche(false);
     }
   };
 
+  // เปิดโหมดแก้ไขรายการก้อนงบในแผงด้านขวา
+  const handleSelectEditTranche = (tranche: BudgetTranche) => {
+    if (!selectedYear || selectedYear.status === "closed") return;
+    setEditingTrancheId(tranche.id);
+    setCreatingNewYear(false);
+    setInspectorTab("tranche");
+  };
+
+  // แก้ไขรายละเอียดก้อนงบประมาณผ่าน PATCH /api/admin/budgets/[id]/tranches/[trancheId]
+  const handleUpdateTranche = async (
+    trancheId: string,
+    data: CreateBudgetTranchePayload
+  ): Promise<boolean> => {
+    if (!selectedYear || selectedYear.status === "closed") return false;
+
+    setIsSubmittingTranche(true);
+    try {
+      if (onUpdateBudgetTranche) {
+        await onUpdateBudgetTranche({
+          fiscalYearId: selectedYear.id,
+          trancheId,
+          ...data,
+        });
+        setEditingTrancheId(null);
+        return true;
+      }
+
+      const res = await fetch(
+        `/api/admin/budgets/${encodeURIComponent(selectedYear.id)}/tranches/${encodeURIComponent(trancheId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      );
+
+      const json = (await res.json()) as ApiResponse<{
+        readonly tranche: BudgetTranche;
+      }>;
+
+      if (!res.ok || !json.ok) {
+        notify.error(json.ok ? "แก้ไขก้อนงบประมาณไม่สำเร็จ" : json.message);
+        return false;
+      }
+
+      const updatedTranche = json.data.tranche;
+      setFiscalYears((prev) =>
+        prev.map((item) =>
+          item.id === selectedYear.id
+            ? {
+                ...item,
+                tranches: item.tranches
+                  .map((t) => (t.id === updatedTranche.id ? updatedTranche : t))
+                  .sort((a, b) => b.receivedDate.localeCompare(a.receivedDate)),
+              }
+            : item
+        )
+      );
+      setEditingTrancheId(null);
+      notify.success("แก้ไขรายละเอียดก้อนงบประมาณเรียบร้อยแล้ว");
+      return true;
+    } catch {
+      notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
+      return false;
+    } finally {
+      setIsSubmittingTranche(false);
+    }
+  };
+
+  // ลบรายละเอียดก้อนงบประมาณผ่าน DELETE /api/admin/budgets/[id]/tranches/[trancheId]
   const handleDeleteTranche = async (trancheId: string) => {
     if (!selectedYear || selectedYear.status === "closed") return;
-    if (!onDeleteBudgetTranche) {
-      notify.info("ยังไม่ได้เชื่อมต่อ API ลบรายการก้อนงบประมาณ");
+    if (onDeleteBudgetTranche) {
+      await onDeleteBudgetTranche(selectedYear.id, trancheId);
       return;
     }
 
-    await onDeleteBudgetTranche(selectedYear.id, trancheId);
+    try {
+      const res = await fetch(
+        `/api/admin/budgets/${encodeURIComponent(selectedYear.id)}/tranches/${encodeURIComponent(trancheId)}`,
+        { method: "DELETE" }
+      );
+
+      const json = (await res.json()) as ApiResponse<{
+        readonly deletedId: string;
+      }>;
+
+      if (!res.ok || !json.ok) {
+        notify.error(json.ok ? "ลบรายการก้อนงบประมาณไม่สำเร็จ" : json.message);
+        return;
+      }
+
+      setFiscalYears((prev) =>
+        prev.map((item) =>
+          item.id === selectedYear.id
+            ? {
+                ...item,
+                tranches: item.tranches.filter((t) => t.id !== trancheId),
+              }
+            : item
+        )
+      );
+      if (editingTrancheId === trancheId) {
+        setEditingTrancheId(null);
+      }
+      notify.success("ลบรายการก้อนงบประมาณเรียบร้อยแล้ว");
+    } catch {
+      notify.error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
+    }
   };
 
   const isClosed = selectedYear?.status === "closed";
@@ -212,6 +488,7 @@ export function AdminSettingsWorkspace({
                       onClick={() => {
                         setSelectedYearId(item.id);
                         setCreatingNewYear(false);
+                        setEditingTrancheId(null);
                       }}
                       className={cn(
                         "flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2.5 font-primary text-xs font-semibold tabular-nums transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40",
@@ -353,6 +630,8 @@ export function AdminSettingsWorkspace({
           tranches={selectedYear?.tranches ?? []}
           totalAllocated={totalAllocated}
           isClosed={Boolean(isClosed)}
+          editingTrancheId={editingTrancheId}
+          onEditTranche={handleSelectEditTranche}
           onDeleteTranche={(trancheId) => void handleDeleteTranche(trancheId)}
         />
       </div>
@@ -396,7 +675,7 @@ export function AdminSettingsWorkspace({
                   : "text-slate-600 hover:text-slate-900"
               )}
             >
-              เพิ่มก้อนงบ
+              {editingTranche ? "แก้ไขก้อนงบ" : "เพิ่มก้อนงบ"}
             </button>
           </div>
         </div>
@@ -455,9 +734,12 @@ export function AdminSettingsWorkspace({
             </div>
           ) : (
             <BudgetTrancheForm
+              key={editingTranche ? editingTranche.id : "create-tranche"}
               fiscalYear={selectedYear?.fiscalYear ?? null}
               disabled={!selectedYear || Boolean(isClosed)}
               isSubmitting={isSubmittingTranche}
+              editingTranche={editingTranche}
+              onCancelEdit={() => setEditingTrancheId(null)}
               disabledReason={
                 !selectedYear
                   ? 'กรุณากำหนดปีงบประมาณในแท็บ "ปีงบประมาณ" ก่อนเริ่มบันทึกก้อนงบ'
@@ -466,8 +748,73 @@ export function AdminSettingsWorkspace({
                     : undefined
               }
               onAddTranche={handleAddTranche}
+              onUpdateTranche={handleUpdateTranche}
             />
           )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+// Skeleton ของหน้าตั้งค่าปีงบประมาณ (ประกอบจาก Skeleton ย่อยของแต่ละ Component เพื่อลดความซ้ำซ้อน)
+export function AdminSettingsWorkspaceSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="กำลังโหลดข้อมูลปีงบประมาณ"
+      className="flex min-h-dvh flex-col bg-white xl:flex-row"
+    >
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Utility Bar Skeleton */}
+        <div className="flex min-h-16 items-center justify-between gap-4 border-b border-slate-200/80 px-6 py-3.5 sm:px-8">
+          <div className="flex items-center gap-4">
+            <Skeleton className="h-6 w-36" />
+            <Skeleton className="h-8 w-28 rounded-lg" />
+          </div>
+          <div className="flex items-center gap-3">
+            <Skeleton className="hidden h-4 w-40 sm:block" />
+            <Skeleton className="h-8 w-20 rounded-lg" />
+          </div>
+        </div>
+
+        {/* Financial Summary Strip Skeleton */}
+        <div className="border-b border-slate-200/80 px-6 py-7 sm:px-8">
+          <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+            <div className="space-y-2.5">
+              <Skeleton className="h-3.5 w-44" />
+              <Skeleton className="h-10 w-52" />
+            </div>
+            <div className="flex flex-wrap items-end gap-8">
+              <div className="space-y-1.5">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-6 w-24" />
+              </div>
+              <div className="space-y-1.5 border-l border-slate-200/80 pl-8">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-6 w-24" />
+              </div>
+              <div className="space-y-1.5 border-l border-slate-200/80 pl-8">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-6 w-14" />
+              </div>
+            </div>
+          </div>
+          <Skeleton className="mt-6 h-0.5 w-full rounded-none" />
+        </div>
+
+        {/* Ledger Table Skeleton */}
+        <BudgetTrancheLedgerSkeleton />
+      </div>
+
+      {/* Right Inspector Pane Skeleton */}
+      <aside className="flex w-full shrink-0 flex-col border-t border-slate-200/80 bg-[#F8FAFC] xl:sticky xl:top-0 xl:h-dvh xl:w-[400px] xl:border-t-0 xl:border-l 2xl:w-[420px]">
+        <div className="flex h-16 shrink-0 items-center border-b border-slate-200/80 px-6">
+          <Skeleton className="h-10 w-full rounded-[10px]" />
+        </div>
+        <div className="flex-1 px-6 py-6">
+          <BudgetTrancheFormSkeleton />
         </div>
       </aside>
     </div>

@@ -1,13 +1,17 @@
 import "server-only"
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 import { db } from "@/db/drizzle"
 import { tb_budgets,tb_budgets_detail } from "@/db/schema/budgets";
 import { tb_users } from "@/db/schema/users";
 import type { ServiceResult } from "@/types/auth";
 import type {
   BudgetTranche,
+  CreateBudgetTranchePayload,
   CreateFiscalYearInput,
   FiscalYearRecord,
+  FiscalYearStatus,
+  UpdatedFiscalYearDTO,
+  UpdateFiscalYearInput,
 } from "@/types/budget";
 
 
@@ -177,4 +181,446 @@ export async function createFiscalYear(
             },
         },
     }
+}
+
+// แปลงและตรวจความถูกต้องของ budget_id จาก URL parameter
+function parseBudgetId(rawId: string): number | null {
+  if (!/^[1-9]\d*$/.test(rawId.trim())) return null;
+  const parsed = Number.parseInt(rawId.trim(), 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+// ตรวจข้อมูลสำหรับอัปเดตสถานะและ/หรือช่วงวันเปิด-ปิดปีงบประมาณ
+function parseUpdateFiscalYearInput(
+  raw: unknown
+): { ok: true; data: UpdateFiscalYearInput } | { ok: false; message: string } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const hasStart = obj.startDate !== undefined;
+  const hasEnd = obj.endDate !== undefined;
+  const hasStatus = obj.status !== undefined;
+
+  if (!hasStart && !hasEnd && !hasStatus) {
+    return { ok: false, message: "กรุณาระบุข้อมูลที่ต้องการอัปเดตอย่างน้อย 1 รายการ" };
+  }
+
+  let startDate: string | undefined;
+  let endDate: string | undefined;
+  let status: FiscalYearStatus | undefined;
+
+  if (hasStart || hasEnd) {
+    if (typeof obj.startDate !== "string" || typeof obj.endDate !== "string") {
+      return { ok: false, message: "กรุณาระบุทั้งวันเริ่มต้นและวันสิ้นสุด" };
+    }
+    startDate = obj.startDate.trim();
+    endDate = obj.endDate.trim();
+    const start = parseIsoDateToUtcStart(startDate);
+    const end = parseIsoDateToUtcStart(endDate);
+    if (!start || !end) {
+      return { ok: false, message: "รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)" };
+    }
+    if (end <= start) {
+      return { ok: false, message: "วันสิ้นสุดต้องอยู่หลังวันเริ่มต้น" };
+    }
+  }
+
+  if (hasStatus) {
+    if (obj.status !== "active" && obj.status !== "closed") {
+      return { ok: false, message: "สถานะปีงบประมาณไม่ถูกต้อง (active หรือ closed)" };
+    }
+    status = obj.status;
+  }
+
+  return { ok: true, data: { startDate, endDate, status } };
+}
+
+// อัปเดตสถานะและ/หรือวันเปิด-ปิดของปีงบประมาณ
+export async function updateFiscalYear(
+  rawId: string,
+  rawInput: unknown
+): Promise<ServiceResult<{ fiscalYear: UpdatedFiscalYearDTO }>> {
+  const budgetId = parseBudgetId(rawId);
+  if (!budgetId) {
+    return { ok: false, status: 400, message: "รหัสปีงบประมาณไม่ถูกต้อง" };
+  }
+
+  const parsed = parseUpdateFiscalYearInput(rawInput);
+  if (!parsed.ok) {
+    return { ok: false, status: 400, message: parsed.message };
+  }
+
+  // ตรวจว่ามีปีงบประมาณนี้อยู่จริงหรือไม่
+  const [existing] = await db
+    .select()
+    .from(tb_budgets)
+    .where(eq(tb_budgets.budget_id, budgetId))
+    .limit(1);
+
+  if (!existing) {
+    return { ok: false, status: 404, message: "ไม่พบข้อมูลปีงบประมาณนี้" };
+  }
+
+  const nextStart = parsed.data.startDate
+    ? parseIsoDateToUtcStart(parsed.data.startDate)!
+    : existing.start;
+  const nextEnd = parsed.data.endDate
+    ? parseIsoDateToUtcStart(parsed.data.endDate)!
+    : existing.end;
+  const nextStatusBool =
+    parsed.data.status !== undefined
+      ? parsed.data.status === "active"
+      : existing.status;
+
+  await db
+    .update(tb_budgets)
+    .set({
+      start: nextStart,
+      end: nextEnd,
+      status: nextStatusBool,
+    })
+    .where(eq(tb_budgets.budget_id, budgetId));
+
+  return {
+    ok: true,
+    data: {
+      fiscalYear: {
+        id: String(budgetId),
+        startDate: toIsoDateString(nextStart),
+        endDate: toIsoDateString(nextEnd),
+        status: nextStatusBool ? "active" : "closed",
+      },
+    },
+  };
+}
+
+// ตรวจข้อมูลสำหรับเพิ่มรายละเอียดก้อนงบประมาณ
+function parseCreateBudgetTrancheInput(
+  raw: unknown
+): { ok: true; data: CreateBudgetTranchePayload } | { ok: false; message: string } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const rawAmount = obj.amount;
+  const amount =
+    typeof rawAmount === "number" ? rawAmount : Number.NaN;
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, message: "จำนวนเงินต้องมากกว่า 0 บาท" };
+  }
+  if (amount > 999_999_999) {
+    return { ok: false, message: "จำนวนเงินสูงเกินกำหนด กรุณาตรวจสอบอีกครั้ง" };
+  }
+
+  if (typeof obj.receivedDate !== "string") {
+    return { ok: false, message: "กรุณาระบุวันที่ได้รับงบประมาณ" };
+  }
+  const receivedDate = obj.receivedDate.trim();
+  if (!parseIsoDateToUtcStart(receivedDate)) {
+    return { ok: false, message: "รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)" };
+  }
+
+  if (typeof obj.source !== "string" || !obj.source.trim()) {
+    return { ok: false, message: "กรุณาระบุแหล่งที่มาของงบประมาณ" };
+  }
+  const source = obj.source.trim();
+  if (source.length > 255) {
+    return { ok: false, message: "แหล่งที่มาต้องไม่เกิน 255 ตัวอักษร" };
+  }
+
+  const description =
+    typeof obj.description === "string" ? obj.description.trim() : "";
+  if (description.length > 255) {
+    return { ok: false, message: "รายละเอียดต้องไม่เกิน 255 ตัวอักษร" };
+  }
+
+  return {
+    ok: true,
+    data: {
+      amount: Math.round(amount * 100) / 100,
+      receivedDate,
+      source,
+      description,
+    },
+  };
+}
+
+// เพิ่มรายละเอียดก้อนงบประมาณและบวกยอดรวม/ยอดคงเหลือแบบ atomic transaction
+export async function addBudgetTranche(
+  rawBudgetId: string,
+  rawInput: unknown,
+  creatorUserId: string
+): Promise<ServiceResult<{ tranche: BudgetTranche }>> {
+  const budgetId = parseBudgetId(rawBudgetId);
+  if (!budgetId) {
+    return { ok: false, status: 400, message: "รหัสปีงบประมาณไม่ถูกต้อง" };
+  }
+
+  const parsed = parseCreateBudgetTrancheInput(rawInput);
+  if (!parsed.ok) {
+    return { ok: false, status: 400, message: parsed.message };
+  }
+
+  // ตรวจว่าปีงบประมาณมีอยู่จริงและยังเปิดใช้งานอยู่
+  const [budget] = await db
+    .select({ budget_id: tb_budgets.budget_id, status: tb_budgets.status })
+    .from(tb_budgets)
+    .where(eq(tb_budgets.budget_id, budgetId))
+    .limit(1);
+
+  if (!budget) {
+    return { ok: false, status: 404, message: "ไม่พบข้อมูลปีงบประมาณนี้" };
+  }
+  if (!budget.status) {
+    return {
+      ok: false,
+      status: 400,
+      message: "ปีงบประมาณนี้ปิดใช้งานแล้ว ไม่สามารถเพิ่มก้อนงบประมาณได้",
+    };
+  }
+
+  const { amount, receivedDate, source, description } = parsed.data;
+  const earnDate = parseIsoDateToUtcStart(receivedDate)!;
+
+  // บันทึกรายละเอียดงบและบวกยอดใน tb_budgets พร้อมกันใน transaction เดียว
+  const insertedId = await db.transaction(async (tx) => {
+    const [inserted] = await tx.insert(tb_budgets_detail).values({
+      budget_id: budgetId,
+      create_by: creatorUserId,
+      Amount: amount,
+      Source: source,
+      earn_amount: earnDate,
+      descriptions: description || null,
+    });
+
+    await tx
+      .update(tb_budgets)
+      .set({
+        allocated_amount: sql`${tb_budgets.allocated_amount} + ${amount}`,
+        remaining_amout: sql`${tb_budgets.remaining_amout} + ${amount}`,
+      })
+      .where(eq(tb_budgets.budget_id, budgetId));
+
+    return inserted.insertId;
+  });
+
+  // ดึงชื่อผู้บันทึกเพื่อส่งกลับให้หน้าเว็บแสดงได้ทันที
+  const [creator] = await db
+    .select({ full_name: tb_users.full_name })
+    .from(tb_users)
+    .where(eq(tb_users.user_id, creatorUserId))
+    .limit(1);
+
+  return {
+    ok: true,
+    data: {
+      tranche: {
+        id: String(insertedId),
+        amount,
+        receivedDate,
+        source,
+        description,
+        recordedBy: creator?.full_name ?? "-",
+      },
+    },
+  };
+}
+
+// แก้ไขรายละเอียดก้อนงบประมาณและปรับยอดรวม/ยอดคงเหลือตามส่วนต่างแบบ atomic transaction
+export async function updateBudgetTranche(
+  rawBudgetId: string,
+  rawTrancheId: string,
+  rawInput: unknown
+): Promise<ServiceResult<{ tranche: BudgetTranche }>> {
+  const budgetId = parseBudgetId(rawBudgetId);
+  const trancheId = parseBudgetId(rawTrancheId);
+  if (!budgetId || !trancheId) {
+    return { ok: false, status: 400, message: "รหัสปีงบประมาณหรือรายการไม่ถูกต้อง" };
+  }
+
+  const parsed = parseCreateBudgetTrancheInput(rawInput);
+  if (!parsed.ok) {
+    return { ok: false, status: 400, message: parsed.message };
+  }
+
+  // ตรวจว่าปีงบประมาณมีอยู่จริงและยังเปิดใช้งานอยู่
+  const [budget] = await db
+    .select({
+      budget_id: tb_budgets.budget_id,
+      status: tb_budgets.status,
+      remaining_amout: tb_budgets.remaining_amout,
+    })
+    .from(tb_budgets)
+    .where(eq(tb_budgets.budget_id, budgetId))
+    .limit(1);
+
+  if (!budget) {
+    return { ok: false, status: 404, message: "ไม่พบข้อมูลปีงบประมาณนี้" };
+  }
+  if (!budget.status) {
+    return {
+      ok: false,
+      status: 400,
+      message: "ปีงบประมาณนี้ปิดใช้งานแล้ว ไม่สามารถแก้ไขก้อนงบประมาณได้",
+    };
+  }
+
+  // ดึงรายการเดิมพร้อมชื่อผู้บันทึก
+  const [existingRow] = await db
+    .select({
+      detail: tb_budgets_detail,
+      creatorName: tb_users.full_name,
+    })
+    .from(tb_budgets_detail)
+    .leftJoin(tb_users, eq(tb_users.user_id, tb_budgets_detail.create_by))
+    .where(
+      and(
+        eq(tb_budgets_detail.detail_id, trancheId),
+        eq(tb_budgets_detail.budget_id, budgetId)
+      )
+    )
+    .limit(1);
+
+  if (!existingRow) {
+    return { ok: false, status: 404, message: "ไม่พบรายการก้อนงบประมาณนี้" };
+  }
+
+  const { amount, receivedDate, source, description } = parsed.data;
+  const delta = Math.round((amount - existingRow.detail.Amount) * 100) / 100;
+
+  // ป้องกันการลดงบจนยอดคงเหลือติดลบ (กรณีก้อนงบนี้ถูกใช้จ่ายไปแล้วบางส่วน)
+  if (budget.remaining_amout + delta < 0) {
+    return {
+      ok: false,
+      status: 400,
+      message: "ไม่สามารถลดจำนวนเงินต่ำกว่ายอดงบประมาณที่ถูกใช้จ่ายไปแล้วได้",
+    };
+  }
+
+  const earnDate = parseIsoDateToUtcStart(receivedDate)!;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(tb_budgets_detail)
+      .set({
+        Amount: amount,
+        Source: source,
+        earn_amount: earnDate,
+        descriptions: description || null,
+      })
+      .where(
+        and(
+          eq(tb_budgets_detail.detail_id, trancheId),
+          eq(tb_budgets_detail.budget_id, budgetId)
+        )
+      );
+
+    if (delta !== 0) {
+      await tx
+        .update(tb_budgets)
+        .set({
+          allocated_amount: sql`${tb_budgets.allocated_amount} + ${delta}`,
+          remaining_amout: sql`${tb_budgets.remaining_amout} + ${delta}`,
+        })
+        .where(eq(tb_budgets.budget_id, budgetId));
+    }
+  });
+
+  return {
+    ok: true,
+    data: {
+      tranche: {
+        id: String(trancheId),
+        amount,
+        receivedDate,
+        source,
+        description,
+        recordedBy: existingRow.creatorName ?? "-",
+      },
+    },
+  };
+}
+
+// ลบรายละเอียดก้อนงบประมาณและหักยอดรวม/ยอดคงเหลือออกแบบ atomic transaction
+export async function deleteBudgetTranche(
+  rawBudgetId: string,
+  rawTrancheId: string
+): Promise<ServiceResult<{ deletedId: string }>> {
+  const budgetId = parseBudgetId(rawBudgetId);
+  const trancheId = parseBudgetId(rawTrancheId);
+  if (!budgetId || !trancheId) {
+    return { ok: false, status: 400, message: "รหัสปีงบประมาณหรือรายการไม่ถูกต้อง" };
+  }
+
+  const [budget] = await db
+    .select({
+      budget_id: tb_budgets.budget_id,
+      status: tb_budgets.status,
+      remaining_amout: tb_budgets.remaining_amout,
+    })
+    .from(tb_budgets)
+    .where(eq(tb_budgets.budget_id, budgetId))
+    .limit(1);
+
+  if (!budget) {
+    return { ok: false, status: 404, message: "ไม่พบข้อมูลปีงบประมาณนี้" };
+  }
+  if (!budget.status) {
+    return {
+      ok: false,
+      status: 400,
+      message: "ปีงบประมาณนี้ปิดใช้งานแล้ว ไม่สามารถลบรายการก้อนงบประมาณได้",
+    };
+  }
+
+  const [existing] = await db
+    .select({
+      detail_id: tb_budgets_detail.detail_id,
+      Amount: tb_budgets_detail.Amount,
+    })
+    .from(tb_budgets_detail)
+    .where(
+      and(
+        eq(tb_budgets_detail.detail_id, trancheId),
+        eq(tb_budgets_detail.budget_id, budgetId)
+      )
+    )
+    .limit(1);
+
+  if (!existing) {
+    return { ok: false, status: 404, message: "ไม่พบรายการก้อนงบประมาณนี้" };
+  }
+
+  if (budget.remaining_amout < existing.Amount) {
+    return {
+      ok: false,
+      status: 400,
+      message: "ไม่สามารถลบรายการนี้ได้ เนื่องจากงบประมาณส่วนนี้ถูกนำไปใช้จ่ายแล้ว",
+    };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(tb_budgets_detail)
+      .where(
+        and(
+          eq(tb_budgets_detail.detail_id, trancheId),
+          eq(tb_budgets_detail.budget_id, budgetId)
+        )
+      );
+
+    await tx
+      .update(tb_budgets)
+      .set({
+        allocated_amount: sql`${tb_budgets.allocated_amount} - ${existing.Amount}`,
+        remaining_amout: sql`${tb_budgets.remaining_amout} - ${existing.Amount}`,
+      })
+      .where(eq(tb_budgets.budget_id, budgetId));
+  });
+
+  return { ok: true, data: { deletedId: String(trancheId) } };
 }

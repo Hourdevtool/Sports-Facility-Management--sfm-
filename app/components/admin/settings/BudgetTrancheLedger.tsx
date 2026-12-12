@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Lock, Search, Trash2 } from "lucide-react";
+import { Lock, Pencil, Search, Trash2 } from "lucide-react";
 
+import { Skeleton } from "@/app/components/ui/skeleton";
 import { formatBaht, formatThaiShortDate } from "@/lib/budget/format";
 import { notify } from "@/lib/notify";
+import { cn } from "@/lib/utils";
 import type { BudgetTranche } from "@/types/budget";
 
 export interface BudgetTrancheLedgerProps {
@@ -12,6 +14,8 @@ export interface BudgetTrancheLedgerProps {
   readonly tranches: readonly BudgetTranche[];
   readonly totalAllocated: number;
   readonly isClosed: boolean;
+  readonly editingTrancheId?: string | null;
+  readonly onEditTranche?: (tranche: BudgetTranche) => void;
   readonly onDeleteTranche: (trancheId: string) => void;
 }
 
@@ -20,6 +24,8 @@ export function BudgetTrancheLedger({
   tranches,
   totalAllocated,
   isClosed,
+  editingTrancheId = null,
+  onEditTranche,
   onDeleteTranche,
 }: BudgetTrancheLedgerProps) {
   const [searchQuery, setSearchQuery] = React.useState<string>("");
@@ -137,7 +143,7 @@ export function BudgetTrancheLedger({
                 จำนวนเงิน
               </th>
               {!isClosed ? (
-                <th scope="col" className="w-12 py-2.5 pr-4 sm:pr-6">
+                <th scope="col" className="w-24 py-2.5 pr-4 sm:pr-6">
                   <span className="sr-only">จัดการ</span>
                 </th>
               ) : null}
@@ -179,10 +185,15 @@ export function BudgetTrancheLedger({
                 const orderNumber =
                   tranches.findIndex((item) => item.id === tranche.id) + 1;
 
+                const isEditingRow = editingTrancheId === tranche.id;
+
                 return (
                   <tr
                     key={tranche.id}
-                    className="group transition-colors duration-150 hover:bg-slate-50/80"
+                    className={cn(
+                      "group transition-colors duration-150",
+                      isEditingRow ? "bg-brand-blue/5" : "hover:bg-slate-50/80"
+                    )}
                   >
                     <td className="py-4 pr-3 pl-6 align-top font-primary text-sm font-semibold text-slate-400 tabular-nums sm:pl-8">
                       #{orderNumber}
@@ -217,20 +228,42 @@ export function BudgetTrancheLedger({
 
                     {!isClosed ? (
                       <td className="py-3.5 pr-4 text-right align-top sm:pr-6">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleRequestDelete(tranche, orderNumber)
-                          }
-                          aria-label={`ลบก้อนงบที่ ${orderNumber}`}
-                          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-slate-300 transition-colors duration-150 group-hover:text-slate-500 hover:bg-red-50 hover:text-destructive focus-visible:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
-                        >
-                          <Trash2
-                            className="size-4"
-                            strokeWidth={1.65}
-                            aria-hidden="true"
-                          />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          {onEditTranche ? (
+                            <button
+                              type="button"
+                              onClick={() => onEditTranche(tranche)}
+                              aria-label={`แก้ไขก้อนงบที่ ${orderNumber}`}
+                              className={cn(
+                                "inline-flex size-8 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/35",
+                                isEditingRow
+                                  ? "bg-brand-blue/10 text-brand-blue"
+                                  : "text-slate-300 group-hover:text-slate-500 hover:bg-brand-blue/10 hover:text-brand-blue focus-visible:text-brand-blue"
+                              )}
+                            >
+                              <Pencil
+                                className="size-4"
+                                strokeWidth={1.65}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleRequestDelete(tranche, orderNumber)
+                            }
+                            aria-label={`ลบก้อนงบที่ ${orderNumber}`}
+                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-slate-300 transition-colors duration-150 group-hover:text-slate-500 hover:bg-red-50 hover:text-destructive focus-visible:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+                          >
+                            <Trash2
+                              className="size-4"
+                              strokeWidth={1.65}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
                       </td>
                     ) : null}
                   </tr>
@@ -252,6 +285,41 @@ export function BudgetTrancheLedger({
           </span>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+// Skeleton ของตารางรายการก้อนงบประมาณ (ใช้ซ้ำร่วมกับ Workspace Skeleton ได้เลย)
+export function BudgetTrancheLedgerSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <section className="flex flex-1 flex-col" aria-hidden="true">
+      <div className="flex items-center justify-between gap-3 px-6 pt-6 pb-4 sm:px-8">
+        <div className="space-y-1.5">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-3.5 w-52" />
+        </div>
+        <Skeleton className="hidden h-9 w-52 rounded-[10px] sm:block" />
+      </div>
+
+      <div className="divide-y divide-slate-100 border-t border-slate-200/80">
+        {Array.from({ length: rows }).map((_, index) => (
+          <div
+            key={index}
+            className="flex items-center justify-between gap-4 px-6 py-4 sm:px-8"
+          >
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-4 w-6" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-44" />
+                <Skeleton className="h-3.5 w-28" />
+              </div>
+            </div>
+            <Skeleton className="hidden h-4 w-24 sm:block" />
+            <Skeleton className="hidden h-4 w-28 md:block" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

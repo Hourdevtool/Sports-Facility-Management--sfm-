@@ -69,6 +69,7 @@ export interface ThaiDateInputProps {
   readonly id?: string;
   readonly value: string; // YYYY-MM-DD (Gregorian ISO) or ""
   readonly onChange: (isoDate: string) => void;
+  readonly disabled?: boolean;
   readonly invalid?: boolean;
   readonly describedBy?: string;
   readonly ariaLabelPrefix?: string;
@@ -79,6 +80,7 @@ export function ThaiDateInput({
   id,
   value,
   onChange,
+  disabled = false,
   invalid = false,
   describedBy,
   ariaLabelPrefix = "วันที่",
@@ -124,7 +126,7 @@ export function ThaiDateInput({
   };
 
   const selectClassName =
-    "h-11 w-full cursor-pointer appearance-none bg-transparent pr-7 pl-3 font-secondary text-sm text-slate-900 tabular-nums outline-none focus-visible:bg-brand-blue/5";
+    "h-11 w-full cursor-pointer appearance-none bg-transparent pr-7 pl-3 font-secondary text-sm text-slate-900 tabular-nums outline-none focus-visible:bg-brand-blue/5 disabled:cursor-not-allowed";
 
   return (
     <div
@@ -132,10 +134,11 @@ export function ThaiDateInput({
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
       className={cn(
-        "grid grid-cols-[minmax(72px,0.75fr)_minmax(120px,1.35fr)_minmax(88px,0.9fr)] divide-x divide-slate-200 overflow-hidden rounded-[12px] border bg-white transition-[border-color,box-shadow] duration-150 focus-within:border-brand-blue focus-within:ring-3 focus-within:ring-brand-blue/20",
+        "grid grid-cols-[minmax(72px,0.75fr)_minmax(120px,1.35fr)_minmax(88px,0.9fr)] divide-x divide-slate-200 overflow-hidden rounded-[8px] border bg-white transition-[border-color,box-shadow] duration-150 focus-within:border-brand-blue focus-within:ring-3 focus-within:ring-brand-blue/20",
         invalid
           ? "border-destructive ring-3 ring-destructive/15"
-          : "border-slate-200 hover:border-slate-300",
+          : "border-slate-300 hover:border-slate-400",
+        disabled && "bg-slate-50/70",
         className
       )}
     >
@@ -143,6 +146,7 @@ export function ThaiDateInput({
       <div className="relative">
         <select
           aria-label={`${ariaLabelPrefix} - วัน`}
+          disabled={disabled}
           value={parts.day}
           onChange={(event) => handlePartChange("day", event.target.value)}
           className={cn(selectClassName, !parts.day && "text-slate-400")}
@@ -164,6 +168,7 @@ export function ThaiDateInput({
       <div className="relative">
         <select
           aria-label={`${ariaLabelPrefix} - เดือน`}
+          disabled={disabled}
           value={parts.month}
           onChange={(event) => handlePartChange("month", event.target.value)}
           className={cn(selectClassName, !parts.month && "text-slate-400")}
@@ -185,6 +190,7 @@ export function ThaiDateInput({
       <div className="relative">
         <select
           aria-label={`${ariaLabelPrefix} - ปี พ.ศ.`}
+          disabled={disabled}
           value={parts.beYear}
           onChange={(event) => handlePartChange("beYear", event.target.value)}
           className={cn(selectClassName, !parts.beYear && "text-slate-400")}

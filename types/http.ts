@@ -1,6 +1,11 @@
 import type { NextResponse } from "next/server";
 import type { UserRole } from "@/types/auth";
 
+// ผลลัพธ์มาตรฐานของ API ฝั่ง Client สำหรับรับ JSON จาก jsonOk / jsonError
+export type ApiResponse<T> =
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly message: string };
+
 // ผลลัพธ์เมื่อไม่ผ่านด่านตรวจ (คืน NextResponse เพื่อ return ออกจาก route ทันที)
 export type GuardFail = {
   readonly ok: false;

@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { DashboardShell } from "@/app/components/DashboardShell";
+import { Skeleton } from "@/app/components/ui/skeleton";
 import { getServerSession } from "@/lib/auth/session";
 import {
   getSidebarRoleTitle,
@@ -19,9 +20,9 @@ function ProtectedLayoutFallback() {
     >
       <div className="hidden w-[248px] shrink-0 bg-brand-blue lg:block" />
       <div className="mx-auto w-full max-w-[1140px] flex-1 px-5 py-8 sm:px-10 sm:py-10">
-        <div className="h-8 w-48 animate-pulse rounded-lg bg-slate-100 motion-reduce:animate-none" />
-        <div className="mt-8 h-24 animate-pulse border-y border-slate-100 bg-slate-50/50 motion-reduce:animate-none" />
-        <div className="mt-8 h-64 animate-pulse bg-slate-50/40 motion-reduce:animate-none" />
+        <Skeleton className="h-8 w-48 rounded-lg" />
+        <Skeleton className="mt-8 h-24 w-full rounded-lg" />
+        <Skeleton className="mt-8 h-64 w-full rounded-lg" />
       </div>
     </div>
   );
