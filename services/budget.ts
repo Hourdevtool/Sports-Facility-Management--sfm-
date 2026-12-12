@@ -15,7 +15,7 @@ import type {
 } from "@/types/budget";
 
 
-const YEAR_REGEX = /^25[0-9]{2}$/;
+const YEAR_REGEX = /^2[5-9][0-9]{2}$/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 // แปลงเวลาจาก ISO to UTC

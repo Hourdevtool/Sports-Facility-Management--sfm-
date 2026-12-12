@@ -4,13 +4,19 @@ import type { FiscalYearExpiryAlert, FiscalYearRecord } from "@/types/budget";
 export const FISCAL_YEAR_EXPIRY_WARNING_DAYS = 7;
 
 // คืนวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD ตามเวลาประเทศไทย (Asia/Bangkok)
+// ใช้ formatToParts เพื่อไม่พึ่งรูปแบบสตริงของแต่ละเบราว์เซอร์/OS
 export function getTodayIsoBangkok(date: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
+  const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Bangkok",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(date);
+  }).formatToParts(date);
+
+  const year = parts.find((p) => p.type === "year")?.value ?? String(date.getFullYear());
+  const month = parts.find((p) => p.type === "month")?.value ?? String(date.getMonth() + 1).padStart(2, "0");
+  const day = parts.find((p) => p.type === "day")?.value ?? String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 /**
@@ -31,21 +37,54 @@ export function getCurrentThaiFiscalYear(date: Date = new Date()): number {
 }
 
 /**
+ * สร้างช่วงปี พ.ศ. แบบ dynamic สำหรับ Date Picker (ไม่มีการ hardcode ปีสิ้นสุด)
+ * ขยายช่วงอัตโนมัติหากมีปีที่เลือกอยู่นอกช่วงเริ่มต้น
+ */
+export function getThaiYearRange(
+  selectedBeYear?: number,
+  pastYears = 5,
+  futureYears = 10,
+  referenceDate: Date = new Date()
+): readonly number[] {
+  const currentCeYear = Number(getTodayIsoBangkok(referenceDate).slice(0, 4));
+  const currentBeYear = currentCeYear + 543;
+
+  let startYear = currentBeYear - pastYears;
+  let endYear = currentBeYear + futureYears;
+
+  if (selectedBeYear && Number.isFinite(selectedBeYear)) {
+    if (selectedBeYear - 2 < startYear) startYear = selectedBeYear - 2;
+    if (selectedBeYear + 5 > endYear) endYear = selectedBeYear + 5;
+  }
+
+  const years: number[] = [];
+  for (let y = startYear; y <= endYear; y++) {
+    years.push(y);
+  }
+  return years;
+}
+
+/**
  * สร้างตัวเลือกปีงบประมาณ (พ.ศ.) แบบ dynamic จากปีงบประมาณปัจจุบัน
+ * และขยายปีอนาคตอัตโนมัติเกินปีสูงสุดที่มีอยู่ในระบบ เพื่อไม่ให้ปุ่มสร้างปีใหม่หาย
  */
 export function getFiscalYearOptions(
+  existingYears: readonly string[] = [],
   pastYears = 2,
   futureYears = 3,
   referenceDate: Date = new Date()
 ): readonly string[] {
   const currentFiscalYear = getCurrentThaiFiscalYear(referenceDate);
+  const maxExistingYear = existingYears.reduce((max, raw) => {
+    const num = Number(raw);
+    return Number.isFinite(num) && num > max ? num : max;
+  }, currentFiscalYear);
+
+  const startYear = currentFiscalYear - pastYears;
+  const endYear = Math.max(currentFiscalYear + futureYears, maxExistingYear + 3);
   const years: string[] = [];
 
-  for (
-    let y = currentFiscalYear - pastYears;
-    y <= currentFiscalYear + futureYears;
-    y++
-  ) {
+  for (let y = startYear; y <= endYear; y++) {
     years.push(String(y));
   }
 

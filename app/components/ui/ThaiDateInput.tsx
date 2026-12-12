@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 
+import { getThaiYearRange } from "@/lib/budget/format";
 import { cn } from "@/lib/utils";
 
 const THAI_MONTHS: readonly { readonly value: number; readonly label: string }[] =
@@ -20,10 +21,6 @@ const THAI_MONTHS: readonly { readonly value: number; readonly label: string }[]
     { value: 11, label: "พฤศจิกายน" },
     { value: 12, label: "ธันวาคม" },
   ];
-
-const THAI_YEAR_RANGE: readonly number[] = [
-  2566, 2567, 2568, 2569, 2570, 2571, 2572, 2573,
-];
 
 interface DateParts {
   readonly day: string;
@@ -99,6 +96,30 @@ export function ThaiDateInput({
   const ceYearNum = parts.beYear ? Number(parts.beYear) - 543 : 0;
   const monthNum = parts.month ? Number(parts.month) : 0;
   const maxDays = getDaysInMonth(ceYearNum, monthNum);
+
+  // จำช่วงปีสูงสุด/ต่ำสุดที่เคยเปิดใช้งาน เพื่อไม่ให้ตัวเลือกปีหดหายเมื่อเปลี่ยนปีหรือเคลียร์ค่า
+  const currentSelectedBe = parts.beYear ? Number(parts.beYear) : undefined;
+  const [expandedMaxBe, setExpandedMaxBe] = React.useState<number | undefined>(
+    currentSelectedBe
+  );
+  React.useEffect(() => {
+    if (
+      currentSelectedBe &&
+      Number.isFinite(currentSelectedBe) &&
+      (expandedMaxBe === undefined || currentSelectedBe > expandedMaxBe)
+    ) {
+      setExpandedMaxBe(currentSelectedBe);
+    }
+  }, [currentSelectedBe, expandedMaxBe]);
+
+  // คำนวณช่วงปี พ.ศ. แบบ dynamic (ไม่ hardcode ปีสิ้นสุด)
+  const yearOptions = React.useMemo(() => {
+    const anchor =
+      currentSelectedBe && expandedMaxBe
+        ? Math.max(currentSelectedBe, expandedMaxBe)
+        : currentSelectedBe ?? expandedMaxBe;
+    return getThaiYearRange(anchor);
+  }, [currentSelectedBe, expandedMaxBe]);
 
   const handlePartChange = (field: keyof DateParts, nextVal: string) => {
     const next: DateParts = { ...parts, [field]: nextVal };
@@ -196,7 +217,7 @@ export function ThaiDateInput({
           className={cn(selectClassName, !parts.beYear && "text-slate-400")}
         >
           <option value="">พ.ศ.</option>
-          {THAI_YEAR_RANGE.map((y) => (
+          {yearOptions.map((y) => (
             <option key={y} value={String(y)}>
               {y}
             </option>

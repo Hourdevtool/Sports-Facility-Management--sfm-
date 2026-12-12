@@ -55,8 +55,11 @@ export function FiscalYearSheetForm({
   );
 
   const availableYears = React.useMemo(
-    () => getFiscalYearOptions().filter((year) => !existingSet.has(year)),
-    [existingSet]
+    () =>
+      getFiscalYearOptions(existingYears).filter(
+        (year) => !existingSet.has(year)
+      ),
+    [existingYears, existingSet]
   );
 
   const handleYearChange = (event: React.ChangeEvent<HTMLSelectElement>) => {

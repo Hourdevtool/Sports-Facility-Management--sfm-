@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   ArrowRight,
   CalendarRange,
+  ChevronDown,
   Clock,
   Lock,
   LockOpen,
@@ -130,7 +131,9 @@ export function AdminSettingsWorkspace({
 
   const hasAvailableYears = React.useMemo(() => {
     const existingSet = new Set(existingYears);
-    return getFiscalYearOptions().some((year) => !existingSet.has(year));
+    return getFiscalYearOptions(existingYears).some(
+      (year) => !existingSet.has(year)
+    );
   }, [existingYears]);
 
   // ตรวจสถานะวันสิ้นสุดของปีงบประมาณที่เปิดใช้งานอยู่ (แจ้งเตือนล่วงหน้า 7 วัน)
@@ -558,42 +561,76 @@ export function AdminSettingsWorkspace({
             </h1>
 
             {selectedYear ? (
-              <div
-                role="tablist"
-                aria-label="เลือกปีงบประมาณ"
-                className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5"
-              >
-                {fiscalYears.map((item) => {
-                  const isSelected = item.id === selectedYear.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isSelected}
-                      onClick={() => {
-                        setSelectedYearId(item.id);
+              fiscalYears.length <= 4 ? (
+                <div
+                  role="tablist"
+                  aria-label="เลือกปีงบประมาณ"
+                  className="inline-flex items-center gap-0.5 rounded-[8px] bg-slate-100 p-0.5"
+                >
+                  {fiscalYears.map((item) => {
+                    const isSelected = item.id === selectedYear.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          setSelectedYearId(item.id);
+                          setCreatingNewYear(false);
+                          setEditingTrancheId(null);
+                        }}
+                        className={cn(
+                          "flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2.5 font-primary text-xs font-semibold whitespace-nowrap tabular-nums transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40",
+                          isSelected
+                            ? "bg-white text-slate-950 shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+                            : "text-slate-500 hover:text-slate-900"
+                        )}
+                      >
+                        <span>ปี {item.fiscalYear}</span>
+                        {item.status === "closed" ? (
+                          <Lock
+                            className="size-3 shrink-0 text-slate-400"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                // ยุบเป็น Dropdown กะทัดรัดเมื่อมีหลายปีงบประมาณ (> 4 ปี) เพื่อไม่ให้หัวเว็บล้นและตัดบรรทัด
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <select
+                      aria-label="เลือกปีงบประมาณ"
+                      value={selectedYear.id}
+                      onChange={(event) => {
+                        setSelectedYearId(event.target.value);
                         setCreatingNewYear(false);
                         setEditingTrancheId(null);
                       }}
-                      className={cn(
-                        "flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2.5 font-primary text-xs font-semibold tabular-nums transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40",
-                        isSelected
-                          ? "bg-white text-slate-950 shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
-                          : "text-slate-500 hover:text-slate-900"
-                      )}
+                      className="h-9 cursor-pointer appearance-none rounded-[8px] border border-slate-300 bg-white pr-8 pl-3 font-primary text-xs font-semibold text-slate-950 tabular-nums transition-colors outline-none hover:border-slate-400 focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue/30"
                     >
-                      <span>ปี {item.fiscalYear}</span>
-                      {item.status === "closed" ? (
-                        <Lock
-                          className="size-3 text-slate-400"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
+                      {fiscalYears.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          ปีงบประมาณ {item.fiscalYear}{" "}
+                          {item.status === "active"
+                            ? "· เปิดใช้งาน"
+                            : "· ปิดงบแล้ว"}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-slate-500"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <span className="hidden font-secondary text-xs text-slate-400 tabular-nums sm:inline">
+                    ทั้งหมด {fiscalYears.length} ปี
+                  </span>
+                </div>
+              )
             ) : null}
           </div>
 
