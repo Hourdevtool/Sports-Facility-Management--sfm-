@@ -82,7 +82,10 @@ export function AdminSettingsWorkspace({
   const [fiscalYears, setFiscalYears] =
     React.useState<readonly FiscalYearRecord[]>(initialFiscalYears);
   const [selectedYearId, setSelectedYearId] = React.useState<string | null>(
-    initialFiscalYears[0]?.id ?? null
+    () =>
+      initialFiscalYears.find((item) => item.status === "active")?.id ??
+      initialFiscalYears[0]?.id ??
+      null
   );
   const [inspectorTab, setInspectorTab] = React.useState<InspectorTab>(
     initialFiscalYears.length > 0 ? "tranche" : "fiscal"
@@ -111,6 +114,7 @@ export function AdminSettingsWorkspace({
   const selectedYear = React.useMemo(
     () =>
       fiscalYears.find((item) => item.id === selectedYearId) ??
+      fiscalYears.find((item) => item.status === "active") ??
       fiscalYears[0] ??
       null,
     [fiscalYears, selectedYearId]

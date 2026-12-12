@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Lock, Pencil, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Lock, Pencil, Search, Trash2 } from "lucide-react";
 
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { formatBaht, formatThaiShortDate } from "@/lib/budget/format";
@@ -19,6 +19,9 @@ export interface BudgetTrancheLedgerProps {
   readonly onDeleteTranche: (trancheId: string) => void;
 }
 
+const INITIAL_VISIBLE_ROWS = 10;
+const LOAD_MORE_STEP = 10;
+
 export function BudgetTrancheLedger({
   fiscalYear,
   tranches,
@@ -29,6 +32,20 @@ export function BudgetTrancheLedger({
   onDeleteTranche,
 }: BudgetTrancheLedgerProps) {
   const [searchQuery, setSearchQuery] = React.useState<string>("");
+  const [visibleCount, setVisibleCount] =
+    React.useState<number>(INITIAL_VISIBLE_ROWS);
+
+  React.useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_ROWS);
+  }, [fiscalYear, searchQuery]);
+
+  const trancheOrderMap = React.useMemo(() => {
+    const map = new Map<string, number>();
+    tranches.forEach((item, index) => {
+      map.set(item.id, index + 1);
+    });
+    return map;
+  }, [tranches]);
 
   const filteredTranches = React.useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -40,6 +57,19 @@ export function BudgetTrancheLedger({
         item.recordedBy.toLowerCase().includes(query)
     );
   }, [tranches, searchQuery]);
+
+  const visibleTranches = React.useMemo(
+    () => filteredTranches.slice(0, visibleCount),
+    [filteredTranches, visibleCount]
+  );
+
+  const remainingCount = Math.max(
+    0,
+    filteredTranches.length - visibleTranches.length
+  );
+  const nextBatchCount = Math.min(LOAD_MORE_STEP, remainingCount);
+  const isExpanded =
+    filteredTranches.length > INITIAL_VISIBLE_ROWS && remainingCount === 0;
 
   const handleRequestDelete = async (
     tranche: BudgetTranche,
@@ -181,9 +211,8 @@ export function BudgetTrancheLedger({
                 </td>
               </tr>
             ) : (
-              filteredTranches.map((tranche) => {
-                const orderNumber =
-                  tranches.findIndex((item) => item.id === tranche.id) + 1;
+              visibleTranches.map((tranche) => {
+                const orderNumber = trancheOrderMap.get(tranche.id) ?? 0;
 
                 const isEditingRow = editingTrancheId === tranche.id;
 
@@ -273,6 +302,49 @@ export function BudgetTrancheLedger({
           </tbody>
         </table>
       </div>
+
+      {/* Progressive Disclosure: Load More / Collapse */}
+      {filteredTranches.length > INITIAL_VISIBLE_ROWS ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-3 sm:px-8">
+          <p className="font-secondary text-xs text-slate-500 tabular-nums">
+            แสดง {visibleTranches.length} จาก {filteredTranches.length} รายการ
+          </p>
+
+          {remainingCount > 0 ? (
+            <button
+              type="button"
+              onClick={() =>
+                setVisibleCount((prev) => prev + LOAD_MORE_STEP)
+              }
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] border border-slate-200 bg-white px-3 font-primary text-xs font-semibold text-slate-700 tabular-nums transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+            >
+              <ChevronDown
+                className="size-3.5 text-slate-500"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span>
+                {remainingCount <= LOAD_MORE_STEP
+                  ? `แสดงอีก ${remainingCount} รายการที่เหลือ`
+                  : `แสดงเพิ่มอีก ${nextBatchCount} รายการ (เหลือ ${remainingCount})`}
+              </span>
+            </button>
+          ) : isExpanded ? (
+            <button
+              type="button"
+              onClick={() => setVisibleCount(INITIAL_VISIBLE_ROWS)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] border border-slate-200 bg-white px-3 font-primary text-xs font-semibold text-slate-600 transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+            >
+              <ChevronUp
+                className="size-3.5 text-slate-400"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span>ย่อรายการ</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Subtle Hairline Total Footer */}
       {tranches.length > 0 ? (
