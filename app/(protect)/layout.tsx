@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { DashboardShell } from "@/app/components/DashboardShell";
 import { Skeleton } from "@/app/components/ui/skeleton";
@@ -33,7 +33,7 @@ async function AuthenticatedDashboardShell({
 }: Readonly<{ children: ReactNode }>) {
   const session = await getServerSession();
   if (!session) {
-    redirect("/login");
+    notFound();
   }
 
   let user: SidebarUserInfo = {

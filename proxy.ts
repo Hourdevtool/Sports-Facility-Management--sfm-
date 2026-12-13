@@ -12,8 +12,21 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/auth/session";
 
+const NOT_FOUND_REWRITE_PATH = "/__not-found";
+
+function rewriteToNotFound(
+  req: NextRequest,
+  clearStaleCookie: boolean,
+): NextResponse {
+  const res = NextResponse.rewrite(new URL(NOT_FOUND_REWRITE_PATH, req.url), {
+    status: 404,
+  });
+  if (clearStaleCookie) clearSessionCookie(res);
+  return res;
+}
+
 export async function proxy(req: NextRequest): Promise<NextResponse> {
-  const { pathname, search } = req.nextUrl;
+  const { pathname } = req.nextUrl;
   const isGuestPage = isGuestOnlyPath(pathname);
   const rule = isGuestPage ? null : findRouteRule(pathname);
   const hasCookie = Boolean(req.cookies.get(SESSION_COOKIE_NAME)?.value);
@@ -38,28 +51,20 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   }
 
   // 2. หน้าหลังบ้านที่จำกัดสิทธิ์ (/admin, /staff, /coach)
+  // ทั้งกรณีไม่ล็อกอินและไม่มีสิทธิ์ ให้แสดงหน้า 404 เพื่อไม่เปิดเผยการมีอยู่ของ route
   if (rule) {
-    if (!session) {
-      const loginUrl = new URL("/login", req.url);
-      loginUrl.searchParams.set("next", `${pathname}${search}`);
-      const res = NextResponse.redirect(loginUrl);
-      if (isStaleCookie) clearSessionCookie(res);
-      return res;
-    }
-
-    if (!canAccessRoute(session.role, rule)) {
-      const fallback = getDefaultRouteByRole(session.role);
-      const safeTarget = fallback === pathname ? "/" : fallback;
-      return NextResponse.redirect(new URL(safeTarget, req.url));
+    if (!session || !canAccessRoute(session.role, rule)) {
+      return rewriteToNotFound(req, isStaleCookie);
     }
 
     return NextResponse.next();
   }
 
-  // 3. หน้าสาธารณะ: role ที่ไม่ใช่ user ห้ามเข้า (ยกเว้นหน้ากลางอย่าง /profile)
+  // 3. หน้าหลักสาธารณะ (/): role ที่ไม่ใช่ user ให้กลับไปยังหน้าหลักของ role ตัวเอง
   if (
     session &&
     session.role !== "user" &&
+    pathname === "/" &&
     !isSharedAuthenticatedPath(pathname)
   ) {
     const target = getDefaultRouteByRole(session.role);
