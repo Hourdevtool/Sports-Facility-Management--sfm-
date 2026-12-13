@@ -210,7 +210,79 @@
 @media (prefers-reduced-motion: reduce) {
   .sfm-alert-enter,
   .sfm-beacon-ping,
-  .sfm-bar-reveal {
+  .sfm-bar-reveal,
+  .sfm-hand,
+  .sfm-pulse-wedge,
+  .sfm-float-a,
+  .sfm-float-b,
+  .sfm-float-c,
+  .sfm-dash {
     animation: none;
   }
+}
+
+/* Loading Screen SVG Motion */
+@keyframes sfm-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sfm-pulse {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes sfm-bob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes sfm-flow {
+  from {
+    stroke-dashoffset: 64;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.sfm-hand {
+  transform-origin: 180px 160px;
+  animation: sfm-spin 2.4s linear infinite;
+}
+
+.sfm-pulse-wedge {
+  transform-origin: 180px 160px;
+  animation: sfm-pulse 2.4s ease-in-out infinite;
+}
+
+.sfm-float-a {
+  animation: sfm-bob 2.8s ease-in-out infinite;
+}
+
+.sfm-float-b {
+  animation: sfm-bob 2.8s ease-in-out infinite 0.7s;
+}
+
+.sfm-float-c {
+  animation: sfm-bob 2.8s ease-in-out infinite 1.4s;
+}
+
+.sfm-dash {
+  stroke-dasharray: 18 14;
+  animation: sfm-flow 1.8s linear infinite;
 }
