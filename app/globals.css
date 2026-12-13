@@ -216,7 +216,13 @@
   .sfm-float-a,
   .sfm-float-b,
   .sfm-float-c,
-  .sfm-dash {
+  .sfm-dash,
+  .sfm-404-led,
+  .sfm-404-cards,
+  .sfm-404-ball,
+  .sfm-404-whistle-1,
+  .sfm-404-whistle-2,
+  .sfm-404-whistle-3 {
     animation: none;
   }
 }
@@ -285,4 +291,70 @@
 .sfm-dash {
   stroke-dasharray: 18 14;
   animation: sfm-flow 1.8s linear infinite;
+}
+
+/* 404 Error Screen SVG Motion */
+@keyframes sfm-404-led-glow {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes sfm-404-card-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes sfm-404-ball-bob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes sfm-404-whistle-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.sfm-404-led {
+  animation: sfm-404-led-glow 2.2s ease-in-out infinite;
+}
+
+.sfm-404-cards {
+  transform-origin: 318px 98px;
+  animation: sfm-404-card-sway 2.5s ease-in-out infinite;
+}
+
+.sfm-404-ball {
+  animation: sfm-404-ball-bob 2.8s ease-in-out infinite;
+}
+
+.sfm-404-whistle-1 {
+  animation: sfm-404-whistle-pulse 1.5s ease-in-out infinite 0s;
+}
+
+.sfm-404-whistle-2 {
+  animation: sfm-404-whistle-pulse 1.5s ease-in-out infinite 0.25s;
+}
+
+.sfm-404-whistle-3 {
+  animation: sfm-404-whistle-pulse 1.5s ease-in-out infinite 0.5s;
 }
