@@ -1,39 +1,59 @@
 import "server-only";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { db } from "@/db/drizzle";
-import { tb_facilties } from "@/db/schema/facilities";
 import { tb_users } from "@/db/schema/users";
 import { hashPassword } from "@/lib/auth/password";
 import type {
   AccountItemDTO,
+  AccountStatus,
   CreateAccountInput,
   ManagedAccountRole,
 } from "@/types/account";
 import type { ServiceResult } from "@/types/auth";
 
-// ตัวแปรสำหรับเก็บ ค่าต่างๆ เช่นจำนวน csv username เบอร์
 export const CSV_IMPORT_BATCH_SIZE = 150;
+
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,50}$/;
 const PHONE_REGEX = /^0[0-9]{8,9}$/;
+const MANAGED_ROLES: ReadonlySet<string> = new Set<ManagedAccountRole>([
+  "coach",
+  "staff",
+]);
+
+const GENERIC_INPUT_ERROR =
+  "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง";
+const GENERIC_SAVE_ERROR =
+  "ไม่สามารถบันทึกข้อมูลได้ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง";
+
+class AccountConflictError extends Error {
+  constructor() {
+    super("account_conflict");
+  }
+}
+
+export function parseManagedRole(raw: unknown): ManagedAccountRole | null {
+  return typeof raw === "string" && MANAGED_ROLES.has(raw)
+    ? (raw as ManagedAccountRole)
+    : null;
+}
 
 function normalizePhone(raw: string): string {
   return raw.trim().replace(/[\s-]/g, "");
 }
 
-// รหัสผ่านเริ่มต้นอัตโนมัติ
-
+// รหัสผ่านเริ่มต้นอัตโนมัติ (เบอร์โทรศัพท์ที่ตัดขีดแล้ว)
 function buildDefaultPassword(normalizedPhone: string): string {
   return normalizedPhone;
 }
 
 function toAccountDTO(row: {
-  user_id: string;
-  username: string;
-  full_name: string;
-  phone_number: string;
-  status: boolean;
-  role: string;
-  created_at: Date | null;
+  readonly user_id: string;
+  readonly username: string;
+  readonly full_name: string;
+  readonly phone_number: string;
+  readonly status: boolean;
+  readonly role: string;
+  readonly created_at: Date | null;
 }): AccountItemDTO {
   return {
     id: row.user_id,
@@ -49,10 +69,10 @@ function toAccountDTO(row: {
 }
 
 function parseCreateAccount(
-  raw: unknown,
+  raw: unknown
 ): { ok: true; data: CreateAccountInput } | { ok: false; message: string } {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
+    return { ok: false, message: GENERIC_INPUT_ERROR };
   }
   const obj = raw as Record<string, unknown>;
   if (
@@ -60,30 +80,28 @@ function parseCreateAccount(
     typeof obj.phoneNumber !== "string" ||
     typeof obj.username !== "string"
   ) {
-    return { ok: false, message: "กรุณากรอกข้อมูลให้ครบถ้วน" };
+    return { ok: false, message: GENERIC_INPUT_ERROR };
   }
 
   const fullName = obj.fullName.trim();
   const phoneNumber = normalizePhone(obj.phoneNumber);
   const username = obj.username.trim();
 
-  if (fullName.length < 2 || fullName.length > 150) {
-    return { ok: false, message: "ชื่อ-นามสกุลต้องมี 2–150 ตัวอักษร" };
-  }
-  if (!PHONE_REGEX.test(phoneNumber)) {
-    return { ok: false, message: "รูปแบบเบอร์โทรศัพท์ไม่ถูกต้อง" };
-  }
-  if (!USERNAME_REGEX.test(username)) {
-    return { ok: false, message: "ชื่อผู้ใช้ไม่ถูกต้อง (3–50 ตัวอักษร)" };
+  if (
+    fullName.length < 2 ||
+    fullName.length > 150 ||
+    !PHONE_REGEX.test(phoneNumber) ||
+    !USERNAME_REGEX.test(username)
+  ) {
+    return { ok: false, message: GENERIC_INPUT_ERROR };
   }
 
   return { ok: true, data: { fullName, phoneNumber, username } };
 }
 
-// ฟังก์ชันช่วยหั่น array เป็นชุดละ size รายการ
 function chunkArray<T>(
   items: readonly T[],
-  size: number,
+  size: number
 ): readonly (readonly T[])[] {
   const chunks: T[][] = [];
   for (let i = 0; i < items.length; i += size) {
@@ -92,10 +110,10 @@ function chunkArray<T>(
   return chunks;
 }
 
-// ดึงรายชื่อ
+// ดึงรายชื่อบัญชีตาม role (ไม่รวมบัญชีตัวเอง)
 export async function listAccountByRole(
   role: ManagedAccountRole,
-  user_id: string,
+  excludeUserId: string
 ): Promise<ServiceResult<readonly AccountItemDTO[]>> {
   const rows = await db
     .select({
@@ -108,16 +126,16 @@ export async function listAccountByRole(
       created_at: tb_users.created_at,
     })
     .from(tb_users)
-    .where(and(eq(tb_users.role, role), ne(tb_users.user_id, user_id)))
+    .where(and(eq(tb_users.role, role), ne(tb_users.user_id, excludeUserId)))
     .orderBy(desc(tb_users.created_at));
+
   return { ok: true, data: rows.map(toAccountDTO) };
 }
 
-//  สร้างบัญชีเดี่ยว
-
+// สร้างบัญชีเดี่ยว (ใช้รหัสผ่านเริ่มต้นอัตโนมัติ)
 export async function createAccountByRole(
   role: ManagedAccountRole,
-  rawInput: unknown,
+  rawInput: unknown
 ): Promise<ServiceResult<AccountItemDTO>> {
   const parsed = parseCreateAccount(rawInput);
   if (!parsed.ok) return { ok: false, status: 400, message: parsed.message };
@@ -130,16 +148,20 @@ export async function createAccountByRole(
     .where(
       or(
         eq(tb_users.username, username),
-        eq(tb_users.phone_number, phoneNumber),
-      ),
+        eq(tb_users.phone_number, phoneNumber)
+      )
     )
     .limit(1);
 
   if (conflict) {
+    console.warn("[service/account][create] duplicate_conflict", {
+      role,
+      username,
+    });
     return {
       ok: false,
       status: 409,
-      message: "เกิดข้อผิดพลาดในระบบกรุณาลองอีกครั้งภายหลัง",
+      message: GENERIC_SAVE_ERROR,
     };
   }
 
@@ -172,25 +194,25 @@ export async function createAccountByRole(
   };
 }
 
-// นำเข้าแบบกลุ่ม
+// นำเข้าแบบกลุ่ม CSV: รับกี่แถวก็ได้ แล้วหั่นนำเข้าทีละ 150 รายการใน Transaction เดียว (rollback ทั้งหมดถ้าเจอซ้ำ)
 export async function importAccountsBatchByRole(
   role: ManagedAccountRole,
-  rawInput: unknown,
+  rawInput: unknown
 ): Promise<ServiceResult<readonly AccountItemDTO[]>> {
   if (
     typeof rawInput !== "object" ||
     rawInput === null ||
     Array.isArray(rawInput)
   ) {
-    return { ok: false, status: 400, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
+    return { ok: false, status: 400, message: GENERIC_INPUT_ERROR };
   }
 
   const rawRows = (rawInput as Record<string, unknown>).rows;
   if (!Array.isArray(rawRows) || rawRows.length === 0) {
-    return { ok: false, status: 400, message: "ไม่พบรายการสำหรับนำเข้า" };
+    return { ok: false, status: 400, message: GENERIC_INPUT_ERROR };
   }
 
-  // 1. Validate และกันซ้ำภายในไฟล์ทั้งหมดก่อน (ไม่จำกัด 150 แถว)
+  // 1. Validate และกันซ้ำภายในไฟล์ก่อน
   const validated: CreateAccountInput[] = [];
   const seenUsernames = new Set<string>();
   const seenPhones = new Set<string>();
@@ -201,7 +223,7 @@ export async function importAccountsBatchByRole(
       return {
         ok: false,
         status: 400,
-        message: `แถวที่ ${i + 1}: ${parsed.message}`,
+        message: GENERIC_INPUT_ERROR,
       };
     }
     const { username, phoneNumber } = parsed.data;
@@ -209,10 +231,14 @@ export async function importAccountsBatchByRole(
       seenUsernames.has(username.toLowerCase()) ||
       seenPhones.has(phoneNumber)
     ) {
+      console.warn("[service/account][import] duplicate_in_file", {
+        role,
+        row: i + 1,
+      });
       return {
         ok: false,
         status: 400,
-        message: `แถวที่ ${i + 1}: พบชื่อผู้ใช้หรือเบอร์โทรซ้ำในไฟล์`,
+        message: GENERIC_SAVE_ERROR,
       };
     }
     seenUsernames.add(username.toLowerCase());
@@ -220,7 +246,7 @@ export async function importAccountsBatchByRole(
     validated.push(parsed.data);
   }
 
-  // 2. เตรียมข้อมูลและ hash รหัสผ่านเริ่มต้น "นอก transaction"
+  // 2. เตรียมข้อมูลและ hash รหัสผ่านเริ่มต้นนอก Transaction เพื่อไม่ถือ DB lock นาน
   const now = new Date();
   const preparedRows = await Promise.all(
     validated.map(async (item) => ({
@@ -232,45 +258,249 @@ export async function importAccountsBatchByRole(
       status: true,
       role,
       created_at: now,
-    })),
+    }))
   );
 
-  //   insert Transaction
+  // 3. หั่นทีละ 150 รายการใน Transaction เดียว (ถ้าเจอซ้ำให้ throw เพื่อ rollback ทุกชุด)
   const chunks = chunkArray(preparedRows, CSV_IMPORT_BATCH_SIZE);
-  const txResult = await db.transaction(async (tx) => {
-    for (const chunk of chunks) {
-      const usernames = chunk.map((r) => r.username);
-      const phones = chunk.map((r) => r.phone_number);
-      // เช็กซ้ำใน DB ทีละ 150 รายการ (กัน IN (...) ยาวเกิน)
-      const existing = await tx
-        .select({
-          username: tb_users.username,
-          phone_number: tb_users.phone_number,
-        })
-        .from(tb_users)
-        .where(
-          or(
-            inArray(tb_users.username, usernames),
-            inArray(tb_users.phone_number, phones),
-          ),
-        )
-        .limit(1);
 
-      if (existing.length > 0) {
-        return {
-          ok: false as const,
-          status: 409,
-          message: "เกิดข้อผิดพลาดกรุณาลองอึกครั้งภายหลัง",
-        };
+  try {
+    const created = await db.transaction(async (tx) => {
+      for (const chunk of chunks) {
+        const usernames = chunk.map((r) => r.username);
+        const phones = chunk.map((r) => r.phone_number);
+
+        const existing = await tx
+          .select({
+            user_id: tb_users.user_id,
+          })
+          .from(tb_users)
+          .where(
+            or(
+              inArray(tb_users.username, usernames),
+              inArray(tb_users.phone_number, phones)
+            )
+          )
+          .limit(1);
+
+        if (existing.length > 0) {
+          throw new AccountConflictError();
+        }
+
+        await tx.insert(tb_users).values([...chunk]);
       }
 
-      await tx.insert(tb_users).values([...chunk]);
-    }
+      return preparedRows.map(toAccountDTO);
+    });
 
-    return {
-      ok: true as const,
-      data: preparedRows.map(toAccountDTO),
-    };
-  });
-  return txResult;
+    return { ok: true, data: created };
+  } catch (error: unknown) {
+    if (error instanceof AccountConflictError) {
+      console.warn("[service/account][import] duplicate_in_db", {
+        role,
+        totalRows: preparedRows.length,
+      });
+      return {
+        ok: false,
+        status: 409,
+        message: GENERIC_SAVE_ERROR,
+      };
+    }
+    throw error;
+  }
+}
+
+interface ParsedAccountPatch {
+  readonly fullName?: string;
+  readonly phoneNumber?: string;
+  readonly username?: string;
+  readonly newPassword?: string;
+  readonly status?: AccountStatus;
+}
+
+function parseAccountPatchInput(
+  raw: unknown
+): { ok: true; data: ParsedAccountPatch } | { ok: false; message: string } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, message: GENERIC_INPUT_ERROR };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const hasFullName = obj.fullName !== undefined;
+  const hasPhone = obj.phoneNumber !== undefined;
+  const hasUsername = obj.username !== undefined;
+  const hasNewPassword =
+    obj.newPassword !== undefined && obj.newPassword !== "";
+  const hasStatus = obj.status !== undefined;
+
+  if (
+    !hasFullName &&
+    !hasPhone &&
+    !hasUsername &&
+    !hasNewPassword &&
+    !hasStatus
+  ) {
+    return { ok: false, message: GENERIC_INPUT_ERROR };
+  }
+
+  let fullName: string | undefined;
+  if (hasFullName) {
+    if (typeof obj.fullName !== "string") {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    const trimmed = obj.fullName.trim();
+    if (trimmed.length < 2 || trimmed.length > 150) {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    fullName = trimmed;
+  }
+
+  let phoneNumber: string | undefined;
+  if (hasPhone) {
+    if (typeof obj.phoneNumber !== "string") {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    const normalized = normalizePhone(obj.phoneNumber);
+    if (!PHONE_REGEX.test(normalized)) {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    phoneNumber = normalized;
+  }
+
+  let username: string | undefined;
+  if (hasUsername) {
+    if (typeof obj.username !== "string") {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    const trimmed = obj.username.trim();
+    if (!USERNAME_REGEX.test(trimmed)) {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    username = trimmed;
+  }
+
+  let newPassword: string | undefined;
+  if (hasNewPassword) {
+    if (
+      typeof obj.newPassword !== "string" ||
+      obj.newPassword.length < 8 ||
+      obj.newPassword.length > 72
+    ) {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    newPassword = obj.newPassword;
+  }
+
+  let status: AccountStatus | undefined;
+  if (hasStatus) {
+    if (obj.status !== "active" && obj.status !== "suspended") {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    status = obj.status;
+  }
+
+  return {
+    ok: true,
+    data: { fullName, phoneNumber, username, newPassword, status },
+  };
+}
+
+// อัปเดตข้อมูลบัญชี / เปลี่ยนรหัสผ่าน / สลับสถานะ active-suspended (เฉพาะบัญชี coach หรือ staff)
+export async function updateManagedAccount(
+  accountId: string,
+  rawInput: unknown
+): Promise<ServiceResult<AccountItemDTO>> {
+  const trimmedId = accountId.trim();
+  if (!trimmedId) {
+    return { ok: false, status: 400, message: GENERIC_INPUT_ERROR };
+  }
+
+  const parsed = parseAccountPatchInput(rawInput);
+  if (!parsed.ok) {
+    return { ok: false, status: 400, message: parsed.message };
+  }
+
+  const [existing] = await db
+    .select({
+      user_id: tb_users.user_id,
+      username: tb_users.username,
+      full_name: tb_users.full_name,
+      phone_number: tb_users.phone_number,
+      status: tb_users.status,
+      role: tb_users.role,
+      created_at: tb_users.created_at,
+    })
+    .from(tb_users)
+    .where(eq(tb_users.user_id, trimmedId))
+    .limit(1);
+
+  if (!existing || !MANAGED_ROLES.has(existing.role)) {
+    return { ok: false, status: 404, message: GENERIC_SAVE_ERROR };
+  }
+
+  const nextFullName = parsed.data.fullName ?? existing.full_name;
+  const nextPhone = parsed.data.phoneNumber ?? existing.phone_number;
+  const nextUsername = parsed.data.username ?? existing.username;
+  const nextStatus =
+    parsed.data.status !== undefined
+      ? parsed.data.status === "active"
+      : existing.status;
+
+  if (nextUsername !== existing.username || nextPhone !== existing.phone_number) {
+    const [conflict] = await db
+      .select({ user_id: tb_users.user_id })
+      .from(tb_users)
+      .where(
+        and(
+          ne(tb_users.user_id, trimmedId),
+          or(
+            eq(tb_users.username, nextUsername),
+            eq(tb_users.phone_number, nextPhone)
+          )
+        )
+      )
+      .limit(1);
+
+    if (conflict) {
+      console.warn("[service/account][update] duplicate_conflict", {
+        accountId: trimmedId,
+      });
+      return { ok: false, status: 409, message: GENERIC_SAVE_ERROR };
+    }
+  }
+
+  const updatePayload: {
+    full_name: string;
+    phone_number: string;
+    username: string;
+    status: boolean;
+    password?: string;
+  } = {
+    full_name: nextFullName,
+    phone_number: nextPhone,
+    username: nextUsername,
+    status: nextStatus,
+  };
+
+  if (parsed.data.newPassword) {
+    updatePayload.password = await hashPassword(parsed.data.newPassword);
+  }
+
+  await db
+    .update(tb_users)
+    .set(updatePayload)
+    .where(eq(tb_users.user_id, trimmedId));
+
+  return {
+    ok: true,
+    data: toAccountDTO({
+      user_id: existing.user_id,
+      username: nextUsername,
+      full_name: nextFullName,
+      phone_number: nextPhone,
+      status: nextStatus,
+      role: existing.role,
+      created_at: existing.created_at,
+    }),
+  };
 }

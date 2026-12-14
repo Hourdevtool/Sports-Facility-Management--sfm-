@@ -82,8 +82,8 @@ Browser / Client Component
    - Parsers return `{ ok: true; data: Input } | { ok: false; message: string }` (or `Input | null` for opaque auth failure).
 3. **Explicit DB Column Selection**:
    - Always pass an explicit column object to `db.select({ ... })` in Drizzle. Never use unfiltered `db.select()` on tables with sensitive columns (e.g., `tb_users.password`).
-4. **Thai User-Facing Copy + Structured Server Logs**:
-   - Return clear, safe Thai messages to users; log unexpected errors with a scoped tag on the server: `console.error("[api/<route>][METHOD] unexpected_error", error)`. Never leak stack traces or raw SQL errors in responses.
+4. **Thai User-Facing Copy (Safe Generic Errors) + Structured Server Logs**:
+   - **Never expose exact internal failure reasons or sensitive existence details to users** (e.g., do NOT return messages like `"พบ username ที่มีอยู่แล้วในระบบ"`, `"เบอร์โทรซ้ำในระบบ"`, SQL constraints, or stack traces). Always return safe, generic Thai messages to the client (e.g., `"เกิดข้อผิดพลาดในการดำเนินการ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง"`), and log the exact root cause on the server only with a scoped tag: `console.error("[api/<route>][METHOD] unexpected_error", error)`.
    - Avoid leaving debug `console.log` statements in production code.
 5. **Design System Compliance**:
    - Style strictly with Tailwind v4 `@theme` tokens (`bg-brand-blue`, `bg-brand-yellow`, `bg-card`, `font-primary`, `font-secondary`), compose classes with `cn` from `@/lib/utils`, and use `lucide-react` icons only. Check `sfm-design-system` before building UI.

@@ -14,11 +14,13 @@ const FACILITY_OPTION_COLUMNS = {
   sfaff_id: tb_facilties.sfaff_id,
 } as const;
 
+const GENERIC_FACILITY_ERROR =
+  "ไม่สามารถดำเนินการได้ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง";
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// แปลงและตรวจรหัสตัวเลขจำนวนเต็มบวก (รองรับทั้ง number จาก JSON body และ string จาก URL params)
 function parsePositiveIntId(raw: unknown): number | null {
   if (typeof raw === "number") {
     return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
@@ -60,39 +62,39 @@ export async function listFacilityOptions(): Promise<
   return { ok: true, data: rows.map(toFacilityOptionDTO) };
 }
 
-// Logic กลางสำหรับผูกเจ้าหน้าที่ (role = "staff") กับสนามกีฬา — เรียกใช้ซ้ำได้จากทุกเส้น API
+// มอบหมาย/เปลี่ยนเจ้าหน้าที่ผู้รับผิดชอบสนาม (body: { facilityId, staffId } หรือส่ง staffId มาจาก URL ก็ได้)
 export async function assignStaffToFacility(
-  facilityId: number,
-  staffId: string
+  rawInput: unknown,
+  overrideStaffId?: string
 ): Promise<ServiceResult<FacilityOptionDTO>> {
-  const trimmedStaffId = staffId.trim();
-  if (!trimmedStaffId) {
-    return { ok: false, status: 400, message: "รหัสเจ้าหน้าที่ไม่ถูกต้อง" };
+  if (!isPlainObject(rawInput)) {
+    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
   }
 
-  // ตรวจว่า staff มีอยู่จริง เป็น role = "staff" และยังไม่ถูกระงับ
+  const facilityId = parsePositiveIntId(rawInput.facilityId);
+  const rawStaffId = overrideStaffId ?? rawInput.staffId;
+  const staffId = typeof rawStaffId === "string" ? rawStaffId.trim() : "";
+
+  if (!facilityId || !staffId) {
+    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+  }
+
   const [staff] = await db
     .select({
       user_id: tb_users.user_id,
       status: tb_users.status,
     })
     .from(tb_users)
-    .where(and(eq(tb_users.user_id, trimmedStaffId), eq(tb_users.role, "staff")))
+    .where(and(eq(tb_users.user_id, staffId), eq(tb_users.role, "staff")))
     .limit(1);
 
-  if (!staff) {
-    return { ok: false, status: 404, message: "ไม่พบข้อมูลเจ้าหน้าที่" };
+  if (!staff || !staff.status) {
+    console.warn("[service/facilities][assign] invalid_or_suspended_staff", {
+      staffId,
+    });
+    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
   }
 
-  if (!staff.status) {
-    return {
-      ok: false,
-      status: 400,
-      message: "ไม่สามารถมอบหมายสนามให้เจ้าหน้าที่ที่ถูกระงับการใช้งานได้",
-    };
-  }
-
-  // ตรวจว่าสนามมีอยู่จริง
   const [facility] = await db
     .select(FACILITY_OPTION_COLUMNS)
     .from(tb_facilties)
@@ -100,37 +102,22 @@ export async function assignStaffToFacility(
     .limit(1);
 
   if (!facility) {
-    return { ok: false, status: 404, message: "ไม่พบสนามกีฬาที่เลือก" };
+    console.warn("[service/facilities][assign] facility_not_found", {
+      facilityId,
+    });
+    return { ok: false, status: 404, message: GENERIC_FACILITY_ERROR };
   }
 
   await db
     .update(tb_facilties)
-    .set({ sfaff_id: trimmedStaffId, update_at: new Date() })
+    .set({ sfaff_id: staffId, update_at: new Date() })
     .where(eq(tb_facilties.facility_id, facilityId));
 
   return {
     ok: true,
     data: toFacilityOptionDTO({
       ...facility,
-      sfaff_id: trimmedStaffId,
+      sfaff_id: staffId,
     }),
   };
 }
-
-export async function assignFacilityStaff(
-  rawFacilityId: string,
-  rawInput: unknown
-): Promise<ServiceResult<FacilityOptionDTO>> {
-  const facilityId = parsePositiveIntId(rawFacilityId);
-  if (!facilityId) {
-    return { ok: false, status: 400, message: "รหัสสนามไม่ถูกต้อง" };
-  }
-
-  if (!isPlainObject(rawInput) || typeof rawInput.staffId !== "string") {
-    return { ok: false, status: 400, message: "กรุณาระบุรหัสเจ้าหน้าที่" };
-  }
-
-  return assignStaffToFacility(facilityId, rawInput.staffId);
-}
-
-

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Loader2,
   TriangleAlert,
   Upload,
   X,
@@ -136,9 +137,10 @@ export function CsvDropzone({
             </div>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handleClear}
               aria-label="ยกเลิกไฟล์ CSV ที่เลือก"
-              className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-50"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>
@@ -183,10 +185,15 @@ export function CsvDropzone({
             variant="primary"
             size="default"
             disabled={validCount === 0 || isSubmitting}
+            aria-busy={isSubmitting}
             onClick={onConfirmImport}
             className="h-10 w-full rounded-lg font-semibold"
           >
-            <Upload className="size-4" aria-hidden="true" />
+            {isSubmitting ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload className="size-4" aria-hidden="true" />
+            )}
             <span>{isSubmitting ? "กำลังนำเข้าข้อมูล..." : submitLabel}</span>
           </Button>
         </div>
