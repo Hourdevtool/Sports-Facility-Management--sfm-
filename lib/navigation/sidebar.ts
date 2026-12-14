@@ -4,6 +4,7 @@ export type SidebarIconName =
   | "bar-chart"
   | "users"
   | "user-check"
+  | "shield-check"
   | "settings"
   | "court"
   | "budget-approve"
@@ -60,6 +61,12 @@ export const SIDEBAR_MENUS_BY_ROLE: Readonly<
       label: "จัดการโค้ช",
       href: "/admin/coaches",
       icon: "user-check",
+    },
+    {
+      id: "admin-committee",
+      label: "จัดการคณะกรรมการ",
+      href: "/admin/committee",
+      icon: "shield-check",
     },
     {
       id: "admin-settings",
