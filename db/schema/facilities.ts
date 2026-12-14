@@ -1,4 +1,3 @@
-
 import { mysqlTable,int,varchar,timestamp,boolean,datetime} from "drizzle-orm/mysql-core";
 import{tb_users} from "./users"
 
@@ -11,6 +10,7 @@ export const tb_facilties = mysqlTable("tb_facilties",{
     open_time: datetime().notNull(),
     close_time: datetime().notNull(),
     status:boolean().default(true).notNull(),
+    facility_imgpath:varchar({length:255}),
     update_at:timestamp(),
 })
 
