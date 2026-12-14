@@ -19,7 +19,11 @@ export async function PATCH(
     if (!guard.ok) return guard.response;
 
     const { id } = await context.params;
-    const result = await updateManagedAccount(id, guard.body);
+    const result = await updateManagedAccount(
+      id,
+      guard.body,
+      guard.session.sub
+    );
     if (!result.ok) return jsonError(result.message, result.status);
     return jsonOk(result.data, 200);
   } catch (error: unknown) {

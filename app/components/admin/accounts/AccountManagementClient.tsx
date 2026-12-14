@@ -20,6 +20,7 @@ export interface AccountManagementClientProps {
   readonly config: AccountWorkspaceConfig;
   readonly initialAccounts: readonly AccountItemDTO[];
   readonly initialFacilities?: readonly FacilityOptionDTO[];
+  readonly currentUserId?: string;
 }
 
 async function requestJson<T>(
@@ -55,6 +56,7 @@ export function AccountManagementClient({
   config,
   initialAccounts,
   initialFacilities,
+  currentUserId,
 }: AccountManagementClientProps) {
   const importLockRef = React.useRef(false);
 
@@ -85,6 +87,7 @@ export function AccountManagementClient({
           fullName: input.fullName,
           phoneNumber: input.phoneNumber,
           username: input.username,
+          committeePosition: input.committeePosition,
           newPassword: input.newPassword,
         }
       );
@@ -168,6 +171,7 @@ export function AccountManagementClient({
       config={config}
       initialAccounts={initialAccounts}
       initialFacilities={initialFacilities}
+      currentUserId={currentUserId}
       onCreateAccount={handleCreateAccount}
       onUpdateAccount={handleUpdateAccount}
       onImportAccounts={handleImportAccounts}

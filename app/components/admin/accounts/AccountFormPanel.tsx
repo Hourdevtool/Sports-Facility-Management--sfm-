@@ -7,6 +7,13 @@ import { Button } from "@/app/components/ui/Button";
 import { CsvDropzone } from "@/app/components/ui/CsvDropzone";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/app/components/ui/select";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import {
   Tabs,
@@ -14,13 +21,15 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/app/components/ui/tabs";
-import type {
-  AccountItemDTO,
-  AccountWorkspaceConfig,
-  CreateAccountInput,
-  CsvImportRowPreview,
-  ManagedAccountRole,
-  UpdateAccountInput,
+import {
+  COMMITTEE_POSITIONS,
+  type AccountItemDTO,
+  type AccountWorkspaceConfig,
+  type CommitteePosition,
+  type CreateAccountInput,
+  type CsvImportRowPreview,
+  type ManagedAccountRole,
+  type UpdateAccountInput,
 } from "@/types/account";
 
 type AddMode = "single" | "csv";
@@ -29,6 +38,7 @@ interface FormErrors {
   fullName?: string;
   phoneNumber?: string;
   username?: string;
+  committeePosition?: string;
   newPassword?: string;
 }
 
@@ -175,7 +185,8 @@ function parseCsvLine(line: string): string[] {
 function parseAccountCsvText(
   text: string,
   role: ManagedAccountRole,
-  existingAccounts: readonly AccountItemDTO[]
+  existingAccounts: readonly AccountItemDTO[],
+  requireCommitteePosition = false
 ): CsvImportRowPreview[] {
   const rawLines = text
     .replace(/^\uFEFF/, "")
@@ -193,7 +204,9 @@ function parseAccountCsvText(
       cell.includes("name") ||
       cell.includes("ชื่อ") ||
       cell.includes("phone") ||
-      cell.includes("เบอร์")
+      cell.includes("เบอร์") ||
+      cell.includes("position") ||
+      cell.includes("ตำแหน่ง")
   );
 
   const dataLines = hasHeader ? rawLines.slice(1) : rawLines;
@@ -203,13 +216,15 @@ function parseAccountCsvText(
   const takenUsernames = new Set<string>(
     existingAccounts.map((item) => item.username.trim().toLowerCase())
   );
+  const validPositions = new Set<string>(COMMITTEE_POSITIONS);
 
   return dataLines.map((line, index) => {
     const lineNumber = hasHeader ? index + 2 : index + 1;
-    const [rawName = "", rawPhone = ""] = parseCsvLine(line);
+    const [rawName = "", rawPhone = "", rawPosition = ""] = parseCsvLine(line);
     const fullName = rawName.trim();
     const phoneDigits = normalizePhoneDigits(rawPhone);
     const formattedPhone = formatThaiPhone(rawPhone);
+    const trimmedPosition = rawPosition.trim();
 
     let error: string | null = null;
     if (fullName.length < 2) {
@@ -218,6 +233,11 @@ function parseAccountCsvText(
       error = "เบอร์โทรศัพท์ต้องมี 9–10 หลัก";
     } else if (seenPhones.has(phoneDigits)) {
       error = "เบอร์โทรศัพท์ซ้ำในระบบหรือในไฟล์";
+    } else if (
+      requireCommitteePosition &&
+      !validPositions.has(trimmedPosition)
+    ) {
+      error = `ตำแหน่งต้องเป็น ${COMMITTEE_POSITIONS.join(", ")}`;
     }
 
     let username = "";
@@ -232,14 +252,21 @@ function parseAccountCsvText(
       fullName,
       phoneNumber: formattedPhone || rawPhone.trim(),
       username,
+      committeePosition:
+        requireCommitteePosition && validPositions.has(trimmedPosition)
+          ? (trimmedPosition as CommitteePosition)
+          : undefined,
       error,
     };
   });
 }
 
 function downloadAccountCsvTemplate(config: AccountWorkspaceConfig): void {
-  const rows: ReadonlyArray<readonly [string, string]> = [
-    ["full_name", "phone_number"],
+  const header = config.enableCommitteePosition
+    ? ["full_name", "phone_number", "committee_position"]
+    : ["full_name", "phone_number"];
+  const rows: ReadonlyArray<readonly string[]> = [
+    header,
     ...config.csvSampleRows,
   ];
   const csvContent = "\uFEFF" + rows.map((row) => row.join(",")).join("\r\n");
@@ -276,6 +303,9 @@ export function AccountFormPanel({
   const [username, setUsername] = React.useState<string>(
     () => editingAccount?.username ?? ""
   );
+  const [committeePosition, setCommitteePosition] = React.useState<
+    CommitteePosition | ""
+  >(() => editingAccount?.committeePosition ?? "");
   const [newPassword, setNewPassword] = React.useState<string>("");
   const [showPassword, setShowPassword] = React.useState<boolean>(false);
   const [errors, setErrors] = React.useState<FormErrors>({});
@@ -288,9 +318,11 @@ export function AccountFormPanel({
   const fullNameId = React.useId();
   const phoneId = React.useId();
   const usernameId = React.useId();
+  const positionId = React.useId();
   const passwordId = React.useId();
 
   const isEditMode = editingAccount !== null;
+  const requireCommitteePosition = Boolean(config.enableCommitteePosition);
 
   const takenUsernames = React.useMemo(
     () =>
@@ -325,6 +357,9 @@ export function AccountFormPanel({
         existingAccounts,
         editingAccount.id
       );
+      if (requireCommitteePosition && !committeePosition) {
+        validationErrors.committeePosition = "กรุณาเลือกตำแหน่งคณะกรรมการ";
+      }
       if (Object.keys(validationErrors).length > 0) {
         setErrors(validationErrors);
         return;
@@ -336,6 +371,10 @@ export function AccountFormPanel({
         fullName: trimmedName,
         phoneNumber: formattedPhone,
         username: trimmedUsername,
+        committeePosition:
+          requireCommitteePosition && committeePosition
+            ? committeePosition
+            : undefined,
         newPassword: newPassword.length > 0 ? newPassword : undefined,
       });
       if (ok) {
@@ -349,6 +388,9 @@ export function AccountFormPanel({
       { fullName: trimmedName, phoneNumber: formattedPhone },
       existingAccounts
     );
+    if (requireCommitteePosition && !committeePosition) {
+      validationErrors.committeePosition = "กรุณาเลือกตำแหน่งคณะกรรมการ";
+    }
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
@@ -359,10 +401,15 @@ export function AccountFormPanel({
       fullName: trimmedName,
       phoneNumber: formattedPhone,
       username: autoUsernamePreview,
+      committeePosition:
+        requireCommitteePosition && committeePosition
+          ? committeePosition
+          : undefined,
     });
     if (ok) {
       setFullName("");
       setPhoneNumber("");
+      setCommitteePosition("");
     }
   };
 
@@ -385,7 +432,12 @@ export function AccountFormPanel({
     const reader = new FileReader();
     reader.onload = () => {
       const text = typeof reader.result === "string" ? reader.result : "";
-      const parsed = parseAccountCsvText(text, config.role, existingAccounts);
+      const parsed = parseAccountCsvText(
+        text,
+        config.role,
+        existingAccounts,
+        requireCommitteePosition
+      );
       setCsvFileName(file.name);
       if (parsed.length === 0) {
         setCsvPreviewRows([
@@ -439,6 +491,7 @@ export function AccountFormPanel({
         fullName: row.fullName,
         phoneNumber: row.phoneNumber,
         username: row.username,
+        committeePosition: row.committeePosition,
       }))
     );
     if (ok) {
@@ -519,6 +572,59 @@ export function AccountFormPanel({
           </p>
         ) : null}
       </div>
+
+      {requireCommitteePosition ? (
+        <div className="space-y-1.5">
+          <Label
+            htmlFor={positionId}
+            className="font-secondary text-xs font-medium text-slate-700"
+          >
+            ตำแหน่งคณะกรรมการ
+          </Label>
+          <Select
+            value={committeePosition}
+            onValueChange={(value) => {
+              if (
+                value === "ประธาน" ||
+                value === "รองประธาน" ||
+                value === "เหรัญญิก"
+              ) {
+                setCommitteePosition(value);
+                if (errors.committeePosition) {
+                  setErrors((prev) => ({
+                    ...prev,
+                    committeePosition: undefined,
+                  }));
+                }
+              }
+            }}
+          >
+            <SelectTrigger
+              id={positionId}
+              aria-invalid={Boolean(errors.committeePosition)}
+              className="h-10 w-full rounded-lg border-slate-200/90 bg-white px-3 font-secondary text-sm text-slate-900"
+            >
+              <SelectValue placeholder="เลือกตำแหน่งคณะกรรมการ" />
+            </SelectTrigger>
+            <SelectContent>
+              {COMMITTEE_POSITIONS.map((position) => (
+                <SelectItem key={position} value={position}>
+                  {position}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {errors.committeePosition ? (
+            <p
+              id={`${positionId}-error`}
+              role="alert"
+              className="font-secondary text-xs text-destructive"
+            >
+              {errors.committeePosition}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Create Mode: Auto-generated Username Preview / Edit Mode: Editable Username + Optional New Password */}
       {isEditMode ? (
@@ -712,7 +818,11 @@ export function AccountFormPanel({
               fileName={csvFileName}
               validCount={validCsvRows.length}
               invalidItems={invalidCsvItems}
-              helperColumnsText="คอลัมน์: full_name, phone_number (ระบบสร้าง username ให้อัตโนมัติ)"
+              helperColumnsText={
+                requireCommitteePosition
+                  ? "คอลัมน์: full_name, phone_number, committee_position (ประธาน / รองประธาน / เหรัญญิก)"
+                  : "คอลัมน์: full_name, phone_number (ระบบสร้าง username ให้อัตโนมัติ)"
+              }
               submitLabel={`นำเข้า ${validCsvRows.length} คน`}
               isSubmitting={isSubmitting}
               onSelectFile={handleSelectCsvFile}

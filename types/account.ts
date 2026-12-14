@@ -2,7 +2,15 @@ import type { tb_users } from "@/db/schema/users";
 
 export type AccountUserRecord = typeof tb_users.$inferSelect;
 
-export type ManagedAccountRole = "coach" | "staff";
+export type ManagedAccountRole = "coach" | "staff" | "admin";
+
+export const COMMITTEE_POSITIONS = [
+  "ประธาน",
+  "รองประธาน",
+  "เหรัญญิก",
+] as const;
+
+export type CommitteePosition = (typeof COMMITTEE_POSITIONS)[number];
 
 export type AccountStatus = "active" | "suspended";
 
@@ -25,6 +33,7 @@ export interface AccountItemDTO {
   readonly phoneNumber: string;
   readonly status: AccountStatus;
   readonly role: ManagedAccountRole;
+  readonly committeePosition?: CommitteePosition | null;
   readonly createdAt: string;
 }
 
@@ -32,6 +41,7 @@ export interface CreateAccountInput {
   readonly fullName: string;
   readonly phoneNumber: string;
   readonly username: string;
+  readonly committeePosition?: CommitteePosition;
 }
 
 export interface UpdateAccountInput {
@@ -39,6 +49,7 @@ export interface UpdateAccountInput {
   readonly fullName: string;
   readonly phoneNumber: string;
   readonly username: string;
+  readonly committeePosition?: CommitteePosition;
   readonly newPassword?: string;
 }
 
@@ -47,6 +58,7 @@ export interface CsvImportRowPreview {
   readonly fullName: string;
   readonly phoneNumber: string;
   readonly username: string;
+  readonly committeePosition?: CommitteePosition;
   readonly error: string | null;
 }
 
@@ -62,6 +74,7 @@ export interface AccountWorkspaceConfig {
   readonly submitCreateLabel: string;
   readonly suspendImpactNote: string;
   readonly csvTemplateFileName: string;
-  readonly csvSampleRows: ReadonlyArray<readonly [string, string]>;
+  readonly csvSampleRows: ReadonlyArray<readonly string[]>;
   readonly enableFacilityAssignment?: boolean;
+  readonly enableCommitteePosition?: boolean;
 }

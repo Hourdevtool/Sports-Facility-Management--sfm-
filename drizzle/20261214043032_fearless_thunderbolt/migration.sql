@@ -1,0 +1,1 @@
+ALTER TABLE `tb_users` ADD `committee_position` varchar(100);

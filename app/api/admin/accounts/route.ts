@@ -22,7 +22,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       return jsonError("ข้อมูลไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง", 400);
     }
 
-    const result = await listAccountByRole(role, guard.session.sub);
+    const result = await listAccountByRole(role);
     if (!result.ok) return jsonError(result.message, result.status);
     return jsonOk(result.data, 200);
   } catch (error: unknown) {

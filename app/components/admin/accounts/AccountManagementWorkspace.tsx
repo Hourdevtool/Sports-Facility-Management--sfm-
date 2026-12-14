@@ -62,13 +62,15 @@ import {
 import { getThaiInitial } from "@/lib/navigation/sidebar";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import type {
-  AccountFilterStatus,
-  AccountItemDTO,
-  AccountWorkspaceConfig,
-  CreateAccountInput,
-  FacilityOptionDTO,
-  UpdateAccountInput,
+import {
+  COMMITTEE_POSITIONS,
+  type AccountFilterStatus,
+  type AccountItemDTO,
+  type AccountWorkspaceConfig,
+  type CommitteePosition,
+  type CreateAccountInput,
+  type FacilityOptionDTO,
+  type UpdateAccountInput,
 } from "@/types/account";
 
 type TableSortField = "createdAt" | "fullName" | "status";
@@ -77,9 +79,18 @@ type SortDirection = "asc" | "desc";
 type ToggleableColumnKey =
   | "username"
   | "phoneNumber"
+  | "committeePosition"
   | "facilities"
   | "status"
   | "createdAt";
+
+const COMMITTEE_POSITION_BADGE_CLASS: Readonly<
+  Record<CommitteePosition, string>
+> = {
+  ประธาน: "border-gold-300 bg-gold-50 text-gold-900",
+  รองประธาน: "border-blue-200/90 bg-blue-50/75 text-brand-blue",
+  เหรัญญิก: "border-emerald-200/90 bg-emerald-50/75 text-emerald-800",
+};
 
 type DrawerMode =
   | { readonly kind: "create"; readonly tab: "single" | "csv" }
@@ -102,6 +113,7 @@ export interface AccountManagementWorkspaceProps {
   readonly config: AccountWorkspaceConfig;
   readonly initialAccounts: readonly AccountItemDTO[];
   readonly initialFacilities?: readonly FacilityOptionDTO[];
+  readonly currentUserId?: string;
   readonly onCreateAccount?: (
     input: CreateAccountInput
   ) => Promise<AccountItemDTO | null>;
@@ -125,6 +137,7 @@ export function AccountManagementWorkspace({
   config,
   initialAccounts,
   initialFacilities = [],
+  currentUserId,
   onCreateAccount,
   onUpdateAccount,
   onImportAccounts,
@@ -138,6 +151,9 @@ export function AccountManagementWorkspace({
   const [searchQuery, setSearchQuery] = React.useState<string>("");
   const [statusFilter, setStatusFilter] =
     React.useState<AccountFilterStatus>("all");
+  const [positionFilter, setPositionFilter] = React.useState<
+    "all" | CommitteePosition
+  >("all");
   const [sortField, setSortField] = React.useState<TableSortField>("createdAt");
   const [sortDirection, setSortDirection] =
     React.useState<SortDirection>("desc");
@@ -151,6 +167,7 @@ export function AccountManagementWorkspace({
   >({
     username: true,
     phoneNumber: true,
+    committeePosition: true,
     facilities: true,
     status: true,
     createdAt: true,
@@ -164,6 +181,25 @@ export function AccountManagementWorkspace({
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 
   const showFacilities = Boolean(config.enableFacilityAssignment);
+  const showCommitteePosition = Boolean(config.enableCommitteePosition);
+
+  const committeeSummary = React.useMemo(() => {
+    return COMMITTEE_POSITIONS.map((position) => {
+      const members = accounts.filter(
+        (item) => item.committeePosition === position
+      );
+      const activeMembers = members.filter((item) => item.status === "active");
+      return {
+        position,
+        total: members.length,
+        activeCount: activeMembers.length,
+        holderPreview:
+          activeMembers.length > 0
+            ? activeMembers.map((m) => m.fullName).slice(0, 2).join(", ")
+            : "ว่าง",
+      };
+    });
+  }, [accounts]);
 
   const activeCount = React.useMemo(
     () => accounts.filter((item) => item.status === "active").length,
@@ -205,6 +241,13 @@ export function AccountManagementWorkspace({
       if (statusFilter !== "all" && item.status !== statusFilter) {
         return false;
       }
+      if (
+        showCommitteePosition &&
+        positionFilter !== "all" &&
+        item.committeePosition !== positionFilter
+      ) {
+        return false;
+      }
       if (!keyword) return true;
 
       const phoneDigits = item.phoneNumber.replace(/\D/g, "");
@@ -212,13 +255,17 @@ export function AccountManagementWorkspace({
       const matchesFacility = staffFacility
         ? staffFacility.name.toLowerCase().includes(keyword)
         : false;
+      const matchesPosition = item.committeePosition
+        ? item.committeePosition.toLowerCase().includes(keyword)
+        : false;
 
       return (
         item.fullName.toLowerCase().includes(keyword) ||
         item.username.toLowerCase().includes(keyword) ||
         item.phoneNumber.toLowerCase().includes(keyword) ||
         (keywordDigits.length > 0 && phoneDigits.includes(keywordDigits)) ||
-        matchesFacility
+        matchesFacility ||
+        matchesPosition
       );
     });
 
@@ -241,6 +288,8 @@ export function AccountManagementWorkspace({
     accounts,
     searchQuery,
     statusFilter,
+    positionFilter,
+    showCommitteePosition,
     sortField,
     sortDirection,
     facilityByStaffId,
@@ -354,6 +403,7 @@ export function AccountManagementWorkspace({
   const handleResetFilters = () => {
     setSearchQuery("");
     setStatusFilter("all");
+    setPositionFilter("all");
     setCurrentPage(1);
   };
 
@@ -818,6 +868,63 @@ export function AccountManagementWorkspace({
               </div>
             ) : null}
           </section>
+
+          {/* Distilled Committee Position Filter Strip */}
+          {showCommitteePosition ? (
+            <section
+              aria-label="กรองตามตำแหน่งคณะกรรมการ"
+              className="mt-3 grid grid-cols-1 divide-y divide-slate-200/80 overflow-hidden rounded-lg border border-slate-200/80 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+            >
+              {committeeSummary.map((item) => {
+                const isActivePos = positionFilter === item.position;
+                const hasHolder = item.activeCount > 0;
+
+                return (
+                  <button
+                    key={item.position}
+                    type="button"
+                    aria-pressed={isActivePos}
+                    onClick={() => {
+                      setPositionFilter((prev) =>
+                        prev === item.position ? "all" : item.position
+                      );
+                      setCurrentPage(1);
+                    }}
+                    className={cn(
+                      "relative flex cursor-pointer flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/35",
+                      isActivePos && "bg-blue-50/35"
+                    )}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-primary text-xs font-semibold text-slate-900">
+                        {item.position}
+                      </span>
+                      <span className="font-primary text-base font-bold text-slate-950 tabular-nums">
+                        {item.total}{" "}
+                        <span className="font-secondary text-xs font-normal text-slate-400">
+                          คน
+                        </span>
+                      </span>
+                    </div>
+                    <p
+                      className={cn(
+                        "truncate font-secondary text-xs",
+                        hasHolder ? "text-slate-600" : "text-slate-400"
+                      )}
+                    >
+                      {item.holderPreview}
+                    </p>
+                    {isActivePos ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[2px] bg-brand-blue"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </section>
+          ) : null}
         </div>
       </div>
 
@@ -908,6 +1015,16 @@ export function AccountManagementWorkspace({
                 >
                   เบอร์โทร
                 </DropdownMenuCheckboxItem>
+                {showCommitteePosition ? (
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.committeePosition}
+                    onCheckedChange={() =>
+                      toggleColumnVisibility("committeePosition")
+                    }
+                  >
+                    ตำแหน่ง
+                  </DropdownMenuCheckboxItem>
+                ) : null}
                 {showFacilities ? (
                   <DropdownMenuCheckboxItem
                     checked={visibleColumns.facilities}
@@ -1058,6 +1175,12 @@ export function AccountManagementWorkspace({
                           เบอร์โทร
                         </TableHead>
                       ) : null}
+                      {showCommitteePosition &&
+                      visibleColumns.committeePosition ? (
+                        <TableHead className="font-secondary text-xs font-semibold text-slate-600">
+                          ตำแหน่ง
+                        </TableHead>
+                      ) : null}
                       {showFacilities && visibleColumns.facilities ? (
                         <TableHead className="font-secondary text-xs font-semibold text-slate-600">
                           สนามที่ดูแล
@@ -1141,6 +1264,11 @@ export function AccountManagementWorkspace({
                               >
                                 {account.fullName}
                               </span>
+                              {currentUserId && account.id === currentUserId ? (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-secondary text-xs font-medium text-slate-600">
+                                  คุณ
+                                </span>
+                              ) : null}
                             </div>
                           </TableCell>
 
@@ -1158,6 +1286,29 @@ export function AccountManagementWorkspace({
                           {visibleColumns.phoneNumber ? (
                             <TableCell className="py-3 font-secondary text-sm text-slate-700 tabular-nums whitespace-nowrap">
                               {account.phoneNumber}
+                            </TableCell>
+                          ) : null}
+
+                          {showCommitteePosition &&
+                          visibleColumns.committeePosition ? (
+                            <TableCell className="py-3 whitespace-nowrap">
+                              {account.committeePosition ? (
+                                <Badge
+                                  variant="outline"
+                                  className={cn(
+                                    "rounded-md px-2 py-0.5 font-primary text-xs font-semibold",
+                                    COMMITTEE_POSITION_BADGE_CLASS[
+                                      account.committeePosition
+                                    ]
+                                  )}
+                                >
+                                  {account.committeePosition}
+                                </Badge>
+                              ) : (
+                                <span className="font-secondary text-xs text-slate-400">
+                                  ไม่ระบุ
+                                </span>
+                              )}
                             </TableCell>
                           ) : null}
 
@@ -1274,33 +1425,43 @@ export function AccountManagementWorkspace({
                                       <span>มอบหมายสนามที่ดูแล</span>
                                     </DropdownMenuItem>
                                   ) : null}
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    variant={
-                                      isActive ? "destructive" : "default"
-                                    }
-                                    onClick={() => handleToggleStatus(account)}
-                                  >
-                                    {isActive ? (
-                                      <>
-                                        <UserX
-                                          className="size-3.5"
-                                          aria-hidden="true"
-                                        />
-                                        <span>ระงับสิทธิ์</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <RotateCcw
-                                          className="size-3.5 text-brand-blue"
-                                          aria-hidden="true"
-                                        />
-                                        <span className="text-brand-blue">
-                                          ปลดระงับสิทธิ์
-                                        </span>
-                                      </>
-                                    )}
-                                  </DropdownMenuItem>
+                                  {!(
+                                    currentUserId &&
+                                    account.id === currentUserId &&
+                                    isActive
+                                  ) ? (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        variant={
+                                          isActive ? "destructive" : "default"
+                                        }
+                                        onClick={() =>
+                                          handleToggleStatus(account)
+                                        }
+                                      >
+                                        {isActive ? (
+                                          <>
+                                            <UserX
+                                              className="size-3.5"
+                                              aria-hidden="true"
+                                            />
+                                            <span>ระงับสิทธิ์</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <RotateCcw
+                                              className="size-3.5 text-brand-blue"
+                                              aria-hidden="true"
+                                            />
+                                            <span className="text-brand-blue">
+                                              ปลดระงับสิทธิ์
+                                            </span>
+                                          </>
+                                        )}
+                                      </DropdownMenuItem>
+                                    </>
+                                  ) : null}
                                 </DropdownMenuContent>
                               </DropdownMenu>
                             </div>
@@ -1341,6 +1502,20 @@ export function AccountManagementWorkspace({
                             <p className="truncate font-secondary text-sm font-medium text-slate-900">
                               {account.fullName}
                             </p>
+                            {showCommitteePosition &&
+                            account.committeePosition ? (
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "mt-1 rounded-md px-2 py-0.5 font-primary text-xs font-semibold",
+                                  COMMITTEE_POSITION_BADGE_CLASS[
+                                    account.committeePosition
+                                  ]
+                                )}
+                              >
+                                {account.committeePosition}
+                              </Badge>
+                            ) : null}
                             <p className="truncate font-secondary text-xs text-slate-500">
                               <span className="font-mono">
                                 @{account.username}
@@ -1426,9 +1601,14 @@ export function AccountManagementWorkspace({
 
                         <button
                           type="button"
+                          disabled={Boolean(
+                            currentUserId &&
+                              account.id === currentUserId &&
+                              isActive
+                          )}
                           onClick={() => handleToggleStatus(account)}
                           className={cn(
-                            "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-lg border px-2 font-primary text-xs font-semibold transition-colors",
+                            "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-lg border px-2 font-primary text-xs font-semibold transition-colors disabled:pointer-events-none disabled:opacity-40",
                             isActive
                               ? "border-red-200/90 bg-red-50/70 text-destructive active:bg-red-100"
                               : "border-blue-200/90 bg-blue-50/70 text-brand-blue active:bg-blue-100"

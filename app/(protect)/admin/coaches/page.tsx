@@ -39,12 +39,13 @@ async function CoachesWorkspaceLoader() {
     redirect("/login");
   }
 
-  const accountsRes = await listAccountByRole("coach", session.sub);
+  const accountsRes = await listAccountByRole("coach");
 
   return (
     <AccountManagementClient
       config={COACH_WORKSPACE_CONFIG}
       initialAccounts={accountsRes.ok ? accountsRes.data : []}
+      currentUserId={session.sub}
     />
   );
 }

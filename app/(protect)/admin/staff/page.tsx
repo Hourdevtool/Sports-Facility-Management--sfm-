@@ -43,7 +43,7 @@ async function StaffWorkspaceLoader() {
   }
 
   const [accountsRes, facilitiesRes] = await Promise.all([
-    listAccountByRole("staff", session.sub),
+    listAccountByRole("staff"),
     listFacilityOptions(),
   ]);
 
@@ -52,6 +52,7 @@ async function StaffWorkspaceLoader() {
       config={STAFF_WORKSPACE_CONFIG}
       initialAccounts={accountsRes.ok ? accountsRes.data : []}
       initialFacilities={facilitiesRes.ok ? facilitiesRes.data : []}
+      currentUserId={session.sub}
     />
   );
 }

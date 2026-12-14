@@ -18,5 +18,6 @@ export const tb_users = mysqlTable("tb_users", {
   role: mysqlEnum(["staff", "coach", "user", "admin"])
     .default("user")
     .notNull(),
+  committee_position:varchar({length:100}),
   created_at: timestamp(),
 });

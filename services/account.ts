@@ -3,11 +3,13 @@ import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { db } from "@/db/drizzle";
 import { tb_users } from "@/db/schema/users";
 import { hashPassword } from "@/lib/auth/password";
-import type {
-  AccountItemDTO,
-  AccountStatus,
-  CreateAccountInput,
-  ManagedAccountRole,
+import {
+  COMMITTEE_POSITIONS,
+  type AccountItemDTO,
+  type AccountStatus,
+  type CommitteePosition,
+  type CreateAccountInput,
+  type ManagedAccountRole,
 } from "@/types/account";
 import type { ServiceResult } from "@/types/auth";
 
@@ -18,7 +20,11 @@ const PHONE_REGEX = /^0[0-9]{8,9}$/;
 const MANAGED_ROLES: ReadonlySet<string> = new Set<ManagedAccountRole>([
   "coach",
   "staff",
+  "admin",
 ]);
+const ALLOWED_COMMITTEE_POSITIONS: ReadonlySet<string> = new Set<string>(
+  COMMITTEE_POSITIONS
+);
 
 const GENERIC_INPUT_ERROR =
   "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง";
@@ -34,6 +40,14 @@ class AccountConflictError extends Error {
 export function parseManagedRole(raw: unknown): ManagedAccountRole | null {
   return typeof raw === "string" && MANAGED_ROLES.has(raw)
     ? (raw as ManagedAccountRole)
+    : null;
+}
+
+export function parseCommitteePosition(raw: unknown): CommitteePosition | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return ALLOWED_COMMITTEE_POSITIONS.has(trimmed)
+    ? (trimmed as CommitteePosition)
     : null;
 }
 
@@ -53,15 +67,24 @@ function toAccountDTO(row: {
   readonly phone_number: string;
   readonly status: boolean;
   readonly role: string;
+  readonly committee_position: string | null;
   readonly created_at: Date | null;
 }): AccountItemDTO {
+  const mappedRole: ManagedAccountRole =
+    row.role === "admin"
+      ? "admin"
+      : row.role === "coach"
+        ? "coach"
+        : "staff";
+
   return {
     id: row.user_id,
     username: row.username,
     fullName: row.full_name,
     phoneNumber: row.phone_number,
     status: row.status ? "active" : "suspended",
-    role: row.role === "coach" ? "coach" : "staff",
+    role: mappedRole,
+    committeePosition: parseCommitteePosition(row.committee_position),
     createdAt: row.created_at
       ? row.created_at.toISOString()
       : new Date().toISOString(),
@@ -69,7 +92,8 @@ function toAccountDTO(row: {
 }
 
 function parseCreateAccount(
-  raw: unknown
+  raw: unknown,
+  role: ManagedAccountRole
 ): { ok: true; data: CreateAccountInput } | { ok: false; message: string } {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: GENERIC_INPUT_ERROR };
@@ -96,6 +120,17 @@ function parseCreateAccount(
     return { ok: false, message: GENERIC_INPUT_ERROR };
   }
 
+  if (role === "admin") {
+    const committeePosition = parseCommitteePosition(obj.committeePosition);
+    if (!committeePosition) {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    return {
+      ok: true,
+      data: { fullName, phoneNumber, username, committeePosition },
+    };
+  }
+
   return { ok: true, data: { fullName, phoneNumber, username } };
 }
 
@@ -110,10 +145,9 @@ function chunkArray<T>(
   return chunks;
 }
 
-// ดึงรายชื่อบัญชีตาม role (ไม่รวมบัญชีตัวเอง)
+// ดึงรายชื่อบัญชีตาม role ทั้งหมด
 export async function listAccountByRole(
-  role: ManagedAccountRole,
-  excludeUserId: string
+  role: ManagedAccountRole
 ): Promise<ServiceResult<readonly AccountItemDTO[]>> {
   const rows = await db
     .select({
@@ -123,10 +157,11 @@ export async function listAccountByRole(
       phone_number: tb_users.phone_number,
       status: tb_users.status,
       role: tb_users.role,
+      committee_position: tb_users.committee_position,
       created_at: tb_users.created_at,
     })
     .from(tb_users)
-    .where(and(eq(tb_users.role, role), ne(tb_users.user_id, excludeUserId)))
+    .where(eq(tb_users.role, role))
     .orderBy(desc(tb_users.created_at));
 
   return { ok: true, data: rows.map(toAccountDTO) };
@@ -137,10 +172,10 @@ export async function createAccountByRole(
   role: ManagedAccountRole,
   rawInput: unknown
 ): Promise<ServiceResult<AccountItemDTO>> {
-  const parsed = parseCreateAccount(rawInput);
+  const parsed = parseCreateAccount(rawInput, role);
   if (!parsed.ok) return { ok: false, status: 400, message: parsed.message };
 
-  const { fullName, phoneNumber, username } = parsed.data;
+  const { fullName, phoneNumber, username, committeePosition } = parsed.data;
 
   const [conflict] = await db
     .select({ user_id: tb_users.user_id })
@@ -168,6 +203,7 @@ export async function createAccountByRole(
   const userId = crypto.randomUUID();
   const hashedPassword = await hashPassword(buildDefaultPassword(phoneNumber));
   const now = new Date();
+  const positionValue = role === "admin" ? (committeePosition ?? null) : null;
 
   await db.insert(tb_users).values({
     user_id: userId,
@@ -177,6 +213,7 @@ export async function createAccountByRole(
     phone_number: phoneNumber,
     status: true,
     role,
+    committee_position: positionValue,
     created_at: now,
   });
 
@@ -189,6 +226,7 @@ export async function createAccountByRole(
       phone_number: phoneNumber,
       status: true,
       role,
+      committee_position: positionValue,
       created_at: now,
     }),
   };
@@ -212,13 +250,12 @@ export async function importAccountsBatchByRole(
     return { ok: false, status: 400, message: GENERIC_INPUT_ERROR };
   }
 
-  // 1. Validate และกันซ้ำภายในไฟล์ก่อน
   const validated: CreateAccountInput[] = [];
   const seenUsernames = new Set<string>();
   const seenPhones = new Set<string>();
 
   for (let i = 0; i < rawRows.length; i += 1) {
-    const parsed = parseCreateAccount(rawRows[i]);
+    const parsed = parseCreateAccount(rawRows[i], role);
     if (!parsed.ok) {
       return {
         ok: false,
@@ -246,7 +283,6 @@ export async function importAccountsBatchByRole(
     validated.push(parsed.data);
   }
 
-  // 2. เตรียมข้อมูลและ hash รหัสผ่านเริ่มต้นนอก Transaction เพื่อไม่ถือ DB lock นาน
   const now = new Date();
   const preparedRows = await Promise.all(
     validated.map(async (item) => ({
@@ -257,11 +293,12 @@ export async function importAccountsBatchByRole(
       phone_number: item.phoneNumber,
       status: true,
       role,
+      committee_position:
+        role === "admin" ? (item.committeePosition ?? null) : null,
       created_at: now,
     }))
   );
 
-  // 3. หั่นทีละ 150 รายการใน Transaction เดียว (ถ้าเจอซ้ำให้ throw เพื่อ rollback ทุกชุด)
   const chunks = chunkArray(preparedRows, CSV_IMPORT_BATCH_SIZE);
 
   try {
@@ -314,6 +351,7 @@ interface ParsedAccountPatch {
   readonly fullName?: string;
   readonly phoneNumber?: string;
   readonly username?: string;
+  readonly committeePosition?: CommitteePosition;
   readonly newPassword?: string;
   readonly status?: AccountStatus;
 }
@@ -329,6 +367,7 @@ function parseAccountPatchInput(
   const hasFullName = obj.fullName !== undefined;
   const hasPhone = obj.phoneNumber !== undefined;
   const hasUsername = obj.username !== undefined;
+  const hasCommitteePosition = obj.committeePosition !== undefined;
   const hasNewPassword =
     obj.newPassword !== undefined && obj.newPassword !== "";
   const hasStatus = obj.status !== undefined;
@@ -337,6 +376,7 @@ function parseAccountPatchInput(
     !hasFullName &&
     !hasPhone &&
     !hasUsername &&
+    !hasCommitteePosition &&
     !hasNewPassword &&
     !hasStatus
   ) {
@@ -379,6 +419,15 @@ function parseAccountPatchInput(
     username = trimmed;
   }
 
+  let committeePosition: CommitteePosition | undefined;
+  if (hasCommitteePosition) {
+    const parsedPos = parseCommitteePosition(obj.committeePosition);
+    if (!parsedPos) {
+      return { ok: false, message: GENERIC_INPUT_ERROR };
+    }
+    committeePosition = parsedPos;
+  }
+
   let newPassword: string | undefined;
   if (hasNewPassword) {
     if (
@@ -401,14 +450,22 @@ function parseAccountPatchInput(
 
   return {
     ok: true,
-    data: { fullName, phoneNumber, username, newPassword, status },
+    data: {
+      fullName,
+      phoneNumber,
+      username,
+      committeePosition,
+      newPassword,
+      status,
+    },
   };
 }
 
-// อัปเดตข้อมูลบัญชี / เปลี่ยนรหัสผ่าน / สลับสถานะ active-suspended (เฉพาะบัญชี coach หรือ staff)
+// อัปเดตข้อมูลบัญชี / ตำแหน่งคณะกรรมการ / รหัสผ่าน / สลับสถานะ active-suspended
 export async function updateManagedAccount(
   accountId: string,
-  rawInput: unknown
+  rawInput: unknown,
+  actorUserId?: string
 ): Promise<ServiceResult<AccountItemDTO>> {
   const trimmedId = accountId.trim();
   if (!trimmedId) {
@@ -420,6 +477,19 @@ export async function updateManagedAccount(
     return { ok: false, status: 400, message: parsed.message };
   }
 
+  // ป้องกันการระงับสิทธิ์บัญชีที่กำลังใช้งานอยู่
+  if (
+    actorUserId &&
+    trimmedId === actorUserId &&
+    parsed.data.status === "suspended"
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      message: "ไม่สามารถระงับสิทธิ์บัญชีที่กำลังใช้งานอยู่ได้",
+    };
+  }
+
   const [existing] = await db
     .select({
       user_id: tb_users.user_id,
@@ -428,6 +498,7 @@ export async function updateManagedAccount(
       phone_number: tb_users.phone_number,
       status: tb_users.status,
       role: tb_users.role,
+      committee_position: tb_users.committee_position,
       created_at: tb_users.created_at,
     })
     .from(tb_users)
@@ -445,6 +516,10 @@ export async function updateManagedAccount(
     parsed.data.status !== undefined
       ? parsed.data.status === "active"
       : existing.status;
+  const nextCommitteePosition =
+    existing.role === "admin"
+      ? (parsed.data.committeePosition ?? existing.committee_position)
+      : existing.committee_position;
 
   if (nextUsername !== existing.username || nextPhone !== existing.phone_number) {
     const [conflict] = await db
@@ -474,12 +549,14 @@ export async function updateManagedAccount(
     phone_number: string;
     username: string;
     status: boolean;
+    committee_position: string | null;
     password?: string;
   } = {
     full_name: nextFullName,
     phone_number: nextPhone,
     username: nextUsername,
     status: nextStatus,
+    committee_position: nextCommitteePosition,
   };
 
   if (parsed.data.newPassword) {
@@ -500,6 +577,7 @@ export async function updateManagedAccount(
       phone_number: nextPhone,
       status: nextStatus,
       role: existing.role,
+      committee_position: nextCommitteePosition,
       created_at: existing.created_at,
     }),
   };
