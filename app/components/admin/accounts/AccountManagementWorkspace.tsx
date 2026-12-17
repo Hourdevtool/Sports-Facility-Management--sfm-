@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
@@ -115,21 +116,21 @@ export interface AccountManagementWorkspaceProps {
   readonly initialFacilities?: readonly FacilityOptionDTO[];
   readonly currentUserId?: string;
   readonly onCreateAccount?: (
-    input: CreateAccountInput
+    input: CreateAccountInput,
   ) => Promise<AccountItemDTO | null>;
   readonly onUpdateAccount?: (
-    input: UpdateAccountInput
+    input: UpdateAccountInput,
   ) => Promise<AccountItemDTO | null>;
   readonly onImportAccounts?: (
-    rows: readonly CreateAccountInput[]
+    rows: readonly CreateAccountInput[],
   ) => Promise<readonly AccountItemDTO[] | null>;
   readonly onToggleAccountStatus?: (
     account: AccountItemDTO,
-    nextStatus: "active" | "suspended"
+    nextStatus: "active" | "suspended",
   ) => Promise<boolean>;
   readonly onAssignFacility?: (
     staffId: string,
-    facilityId: number | null
+    facilityId: number | null,
   ) => Promise<boolean>;
 }
 
@@ -144,6 +145,7 @@ export function AccountManagementWorkspace({
   onToggleAccountStatus,
   onAssignFacility,
 }: AccountManagementWorkspaceProps) {
+  const router = useRouter();
   const [accounts, setAccounts] =
     React.useState<readonly AccountItemDTO[]>(initialAccounts);
   const [facilities, setFacilities] =
@@ -160,7 +162,7 @@ export function AccountManagementWorkspace({
   const [pageSize, setPageSize] = React.useState<number>(10);
   const [currentPage, setCurrentPage] = React.useState<number>(1);
   const [selectedIds, setSelectedIds] = React.useState<ReadonlySet<string>>(
-    () => new Set()
+    () => new Set(),
   );
   const [visibleColumns, setVisibleColumns] = React.useState<
     Readonly<Record<ToggleableColumnKey, boolean>>
@@ -186,7 +188,7 @@ export function AccountManagementWorkspace({
   const committeeSummary = React.useMemo(() => {
     return COMMITTEE_POSITIONS.map((position) => {
       const members = accounts.filter(
-        (item) => item.committeePosition === position
+        (item) => item.committeePosition === position,
       );
       const activeMembers = members.filter((item) => item.status === "active");
       return {
@@ -195,7 +197,10 @@ export function AccountManagementWorkspace({
         activeCount: activeMembers.length,
         holderPreview:
           activeMembers.length > 0
-            ? activeMembers.map((m) => m.fullName).slice(0, 2).join(", ")
+            ? activeMembers
+                .map((m) => m.fullName)
+                .slice(0, 2)
+                .join(", ")
             : "ว่าง",
       };
     });
@@ -203,13 +208,13 @@ export function AccountManagementWorkspace({
 
   const activeCount = React.useMemo(
     () => accounts.filter((item) => item.status === "active").length,
-    [accounts]
+    [accounts],
   );
   const suspendedCount = accounts.length - activeCount;
 
   const assignedFacilitiesCount = React.useMemo(
     () => facilities.filter((item) => item.assignedStaffId !== null).length,
-    [facilities]
+    [facilities],
   );
 
   const facilityByStaffId = React.useMemo(() => {
@@ -309,7 +314,7 @@ export function AccountManagementWorkspace({
           />
         ),
       })),
-    [filteredAccounts]
+    [filteredAccounts],
   );
 
   const searchHints = React.useMemo<readonly string[]>(() => {
@@ -322,10 +327,7 @@ export function AccountManagementWorkspace({
     return hints;
   }, [accounts]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredAccounts.length / pageSize)
-  );
+  const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
 
   const paginatedAccounts = React.useMemo(() => {
@@ -470,7 +472,7 @@ export function AccountManagementWorkspace({
         const updated = await onUpdateAccount(input);
         if (!updated) return false;
         setAccounts((prev) =>
-          prev.map((item) => (item.id === updated.id ? updated : item))
+          prev.map((item) => (item.id === updated.id ? updated : item)),
         );
       } else {
         setAccounts((prev) =>
@@ -482,8 +484,8 @@ export function AccountManagementWorkspace({
                   phoneNumber: input.phoneNumber,
                   username: input.username,
                 }
-              : item
-          )
+              : item,
+          ),
         );
       }
 
@@ -491,7 +493,7 @@ export function AccountManagementWorkspace({
       notify.success(
         input.newPassword
           ? "บันทึกการแก้ไขและอัปเดตรหัสผ่านใหม่แล้ว"
-          : "บันทึกการแก้ไขแล้ว"
+          : "บันทึกการแก้ไขแล้ว",
       );
       return true;
     } finally {
@@ -500,7 +502,7 @@ export function AccountManagementWorkspace({
   };
 
   const handleImportCsv = async (
-    rows: readonly CreateAccountInput[]
+    rows: readonly CreateAccountInput[],
   ): Promise<boolean> => {
     setIsSubmitting(true);
     try {
@@ -526,9 +528,13 @@ export function AccountManagementWorkspace({
 
       setCurrentPage(1);
       handleCloseSheet();
-      notify.success(`นำเข้า${config.entitySingular}สำเร็จ ${importedCount} คน`, {
-        description: "ระบบสร้างชื่อผู้ใช้ (Username) ให้อัตโนมัติครบทุกรายการ",
-      });
+      notify.success(
+        `นำเข้า${config.entitySingular}สำเร็จ ${importedCount} คน`,
+        {
+          description:
+            "ระบบสร้างชื่อผู้ใช้ (Username) ให้อัตโนมัติครบทุกรายการ",
+        },
+      );
       return true;
     } finally {
       setIsSubmitting(false);
@@ -537,7 +543,7 @@ export function AccountManagementWorkspace({
 
   const handleSaveFacility = async (
     staffId: string,
-    selectedFacilityId: number | null
+    selectedFacilityId: number | null,
   ): Promise<boolean> => {
     setIsSubmitting(true);
     try {
@@ -548,20 +554,23 @@ export function AccountManagementWorkspace({
 
       setFacilities((prev) =>
         prev.map((facility) => {
-          if (selectedFacilityId !== null && facility.id === selectedFacilityId) {
+          if (
+            selectedFacilityId !== null &&
+            facility.id === selectedFacilityId
+          ) {
             return { ...facility, assignedStaffId: staffId };
           }
           if (facility.assignedStaffId === staffId) {
             return { ...facility, assignedStaffId: null };
           }
           return facility;
-        })
+        }),
       );
 
       const targetStaff = accounts.find((a) => a.id === staffId);
       const assignedFacility =
         selectedFacilityId !== null
-          ? facilities.find((f) => f.id === selectedFacilityId) ?? null
+          ? (facilities.find((f) => f.id === selectedFacilityId) ?? null)
           : null;
       handleCloseSheet();
       notify.success(
@@ -570,7 +579,7 @@ export function AccountManagementWorkspace({
           description: assignedFacility
             ? `ดูแลสนาม: ${assignedFacility.name}`
             : "ยกเลิกการมอบหมายสนามแล้ว",
-        }
+        },
       );
       return true;
     } finally {
@@ -581,6 +590,23 @@ export function AccountManagementWorkspace({
   const handleToggleStatus = async (account: AccountItemDTO) => {
     const isSuspending = account.status === "active";
     const nextStatus = isSuspending ? "suspended" : "active";
+
+    if (showFacilities && isSuspending) {
+      const assignedFacility = facilityByStaffId.get(account.id) ?? null;
+      if (assignedFacility) {
+        const goToFacilities = await notify.confirm({
+          title: `ต้องเปลี่ยนผู้ดูแลสนามก่อนระงับสิทธิ์`,
+          description: `${account.fullName} กำลังดูแล "${assignedFacility.name}" อยู่ กรุณาเปลี่ยนผู้ดูแลสนามนี้เป็นเจ้าหน้าที่คนอื่นในหน้าจัดการสนามก่อน จึงจะระงับสิทธิ์ได้`,
+          confirmText: "ไปหน้าจัดการสนาม",
+          cancelText: "ปิด",
+          tone: "warning",
+        });
+        if (goToFacilities) {
+          router.push("/admin/facilities");
+        }
+        return;
+      }
+    }
 
     const confirmed = await notify.confirm({
       title: isSuspending
@@ -603,8 +629,8 @@ export function AccountManagementWorkspace({
 
     setAccounts((prev) =>
       prev.map((item) =>
-        item.id === account.id ? { ...item, status: nextStatus } : item
-      )
+        item.id === account.id ? { ...item, status: nextStatus } : item,
+      ),
     );
 
     if (isSuspending) {
@@ -616,18 +642,44 @@ export function AccountManagementWorkspace({
 
   const handleBulkStatusChange = async (nextStatus: "active" | "suspended") => {
     const targetAccounts = accounts.filter(
-      (item) => validSelectedIds.has(item.id) && item.status !== nextStatus
+      (item) => validSelectedIds.has(item.id) && item.status !== nextStatus,
     );
     if (targetAccounts.length === 0) {
       notify.info(
         nextStatus === "suspended"
           ? "รายการที่เลือกถูกระงับอยู่แล้วทั้งหมด"
-          : "รายการที่เลือกใช้งานอยู่แล้วทั้งหมด"
+          : "รายการที่เลือกใช้งานอยู่แล้วทั้งหมด",
       );
       return;
     }
 
     const isSuspending = nextStatus === "suspended";
+
+    if (showFacilities && isSuspending) {
+      const busyStaff = targetAccounts.filter((item) =>
+        facilityByStaffId.has(item.id)
+      );
+      if (busyStaff.length > 0) {
+        const details = busyStaff
+          .map((item) => {
+            const fac = facilityByStaffId.get(item.id);
+            return `${item.fullName} (${fac?.name ?? "มีสนามดูแล"})`;
+          })
+          .join(", ");
+        const goToFacilities = await notify.confirm({
+          title: "ต้องเปลี่ยนผู้ดูแลสนามก่อนระงับสิทธิ์",
+          description: `มีเจ้าหน้าที่ที่ยังดูแลสนามอยู่: ${details} กรุณาเปลี่ยนผู้ดูแลสนามเป็นเจ้าหน้าที่คนอื่นในหน้าจัดการสนามก่อน`,
+          confirmText: "ไปหน้าจัดการสนาม",
+          cancelText: "ปิด",
+          tone: "warning",
+        });
+        if (goToFacilities) {
+          router.push("/admin/facilities");
+        }
+        return;
+      }
+    }
+
     const confirmed = await notify.confirm({
       title: isSuspending
         ? `ระงับสิทธิ์ ${targetAccounts.length} บัญชีที่เลือก?`
@@ -654,8 +706,8 @@ export function AccountManagementWorkspace({
     const updatedSet = new Set(targetAccounts.map((a) => a.id));
     setAccounts((prev) =>
       prev.map((item) =>
-        updatedSet.has(item.id) ? { ...item, status: nextStatus } : item
-      )
+        updatedSet.has(item.id) ? { ...item, status: nextStatus } : item,
+      ),
     );
     setSelectedIds(new Set());
 
@@ -663,7 +715,7 @@ export function AccountManagementWorkspace({
       notify.info(`ระงับสิทธิ์ ${targetAccounts.length} บัญชีเรียบร้อยแล้ว`);
     } else {
       notify.success(
-        `ปลดระงับสิทธิ์ ${targetAccounts.length} บัญชีเรียบร้อยแล้ว`
+        `ปลดระงับสิทธิ์ ${targetAccounts.length} บัญชีเรียบร้อยแล้ว`,
       );
     }
   };
@@ -671,10 +723,7 @@ export function AccountManagementWorkspace({
   const renderSortIcon = (field: TableSortField) => {
     if (sortField !== field) {
       return (
-        <ArrowUpDown
-          className="size-3.5 text-slate-400"
-          aria-hidden="true"
-        />
+        <ArrowUpDown className="size-3.5 text-slate-400" aria-hidden="true" />
       );
     }
     return sortDirection === "asc" ? (
@@ -745,7 +794,7 @@ export function AccountManagementWorkspace({
             aria-label={`สรุปจำนวน${config.entitySingular}`}
             className={cn(
               "mt-5 grid grid-cols-1 divide-y divide-slate-200/80 overflow-hidden rounded-lg border border-slate-200/80 bg-white sm:divide-x sm:divide-y-0",
-              showFacilities ? "sm:grid-cols-4" : "sm:grid-cols-3"
+              showFacilities ? "sm:grid-cols-4" : "sm:grid-cols-3",
             )}
           >
             <button
@@ -754,7 +803,7 @@ export function AccountManagementWorkspace({
               onClick={() => handleStatusFilterChange("all")}
               className={cn(
                 "relative flex cursor-pointer items-center justify-between px-4 py-3.5 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/35",
-                statusFilter === "all" && "bg-blue-50/30"
+                statusFilter === "all" && "bg-blue-50/30",
               )}
             >
               <div>
@@ -787,7 +836,7 @@ export function AccountManagementWorkspace({
               onClick={() => handleStatusFilterChange("active")}
               className={cn(
                 "relative flex cursor-pointer items-center justify-between px-4 py-3.5 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600/35",
-                statusFilter === "active" && "bg-emerald-50/30"
+                statusFilter === "active" && "bg-emerald-50/30",
               )}
             >
               <div>
@@ -820,7 +869,7 @@ export function AccountManagementWorkspace({
               onClick={() => handleStatusFilterChange("suspended")}
               className={cn(
                 "relative flex cursor-pointer items-center justify-between px-4 py-3.5 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-destructive/35",
-                statusFilter === "suspended" && "bg-red-50/30"
+                statusFilter === "suspended" && "bg-red-50/30",
               )}
             >
               <div>
@@ -886,13 +935,13 @@ export function AccountManagementWorkspace({
                     aria-pressed={isActivePos}
                     onClick={() => {
                       setPositionFilter((prev) =>
-                        prev === item.position ? "all" : item.position
+                        prev === item.position ? "all" : item.position,
                       );
                       setCurrentPage(1);
                     }}
                     className={cn(
                       "relative flex cursor-pointer flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/35",
-                      isActivePos && "bg-blue-50/35"
+                      isActivePos && "bg-blue-50/35",
                     )}
                   >
                     <div className="flex items-baseline justify-between gap-2">
@@ -909,7 +958,7 @@ export function AccountManagementWorkspace({
                     <p
                       className={cn(
                         "truncate font-secondary text-xs",
-                        hasHolder ? "text-slate-600" : "text-slate-400"
+                        hasHolder ? "text-slate-600" : "text-slate-400",
                       )}
                     >
                       {item.holderPreview}
@@ -1102,7 +1151,11 @@ export function AccountManagementWorkspace({
           {paginatedAccounts.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
               <div className="flex size-10 items-center justify-center rounded-lg border border-slate-200/80 bg-slate-50 text-slate-400">
-                <Users className="size-5" strokeWidth={1.6} aria-hidden="true" />
+                <Users
+                  className="size-5"
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
               </div>
               <p className="mt-3 font-primary text-sm font-semibold text-slate-900">
                 {hasActiveFilters
@@ -1230,7 +1283,7 @@ export function AccountManagementWorkspace({
                             "border-b border-slate-100 last:border-b-0 transition-colors",
                             isSelected
                               ? "bg-blue-50/45 hover:bg-blue-50/60"
-                              : "hover:bg-slate-50/80"
+                              : "hover:bg-slate-50/80",
                           )}
                         >
                           <TableCell className="w-11 py-3 pl-4">
@@ -1251,7 +1304,7 @@ export function AccountManagementWorkspace({
                                   "inline-flex size-8 shrink-0 items-center justify-center rounded-md border font-primary text-xs font-bold",
                                   isActive
                                     ? "border-blue-200/80 bg-blue-50/70 text-brand-blue"
-                                    : "border-slate-200 bg-slate-100 text-slate-400"
+                                    : "border-slate-200 bg-slate-100 text-slate-400",
                                 )}
                               >
                                 {getThaiInitial(account.fullName)}
@@ -1259,7 +1312,9 @@ export function AccountManagementWorkspace({
                               <span
                                 className={cn(
                                   "font-secondary text-sm font-medium",
-                                  isActive ? "text-slate-900" : "text-slate-500"
+                                  isActive
+                                    ? "text-slate-900"
+                                    : "text-slate-500",
                                 )}
                               >
                                 {account.fullName}
@@ -1299,7 +1354,7 @@ export function AccountManagementWorkspace({
                                     "rounded-md px-2 py-0.5 font-primary text-xs font-semibold",
                                     COMMITTEE_POSITION_BADGE_CLASS[
                                       account.committeePosition
-                                    ]
+                                    ],
                                   )}
                                 >
                                   {account.committeePosition}
@@ -1343,7 +1398,7 @@ export function AccountManagementWorkspace({
                                   "gap-1.5 rounded-md px-2 py-0.5 font-secondary text-xs font-medium",
                                   isActive
                                     ? "border-emerald-200/90 bg-emerald-50/75 text-emerald-800"
-                                    : "border-red-200/90 bg-red-50/75 text-destructive"
+                                    : "border-red-200/90 bg-red-50/75 text-destructive",
                                 )}
                               >
                                 <span
@@ -1352,7 +1407,7 @@ export function AccountManagementWorkspace({
                                     "size-1.5 rounded-full",
                                     isActive
                                       ? "bg-emerald-500"
-                                      : "bg-destructive"
+                                      : "bg-destructive",
                                   )}
                                 />
                                 {isActive ? "ใช้งานอยู่" : "ถูกระงับ"}
@@ -1486,7 +1541,7 @@ export function AccountManagementWorkspace({
                       key={account.id}
                       className={cn(
                         "p-4 transition-colors",
-                        isSelected ? "bg-blue-50/40" : "bg-white"
+                        isSelected ? "bg-blue-50/40" : "bg-white",
                       )}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -1510,7 +1565,7 @@ export function AccountManagementWorkspace({
                                   "mt-1 rounded-md px-2 py-0.5 font-primary text-xs font-semibold",
                                   COMMITTEE_POSITION_BADGE_CLASS[
                                     account.committeePosition
-                                  ]
+                                  ],
                                 )}
                               >
                                 {account.committeePosition}
@@ -1534,14 +1589,14 @@ export function AccountManagementWorkspace({
                             "shrink-0 gap-1.5 rounded-md px-2 py-0.5 font-secondary text-xs font-medium",
                             isActive
                               ? "border-emerald-200/90 bg-emerald-50/75 text-emerald-800"
-                              : "border-red-200/90 bg-red-50/75 text-destructive"
+                              : "border-red-200/90 bg-red-50/75 text-destructive",
                           )}
                         >
                           <span
                             aria-hidden="true"
                             className={cn(
                               "size-1.5 rounded-full",
-                              isActive ? "bg-emerald-500" : "bg-destructive"
+                              isActive ? "bg-emerald-500" : "bg-destructive",
                             )}
                           />
                           {isActive ? "ใช้งานอยู่" : "ถูกระงับ"}
@@ -1572,7 +1627,7 @@ export function AccountManagementWorkspace({
                       <div
                         className={cn(
                           "mt-3 grid gap-2",
-                          showFacilities ? "grid-cols-3" : "grid-cols-2"
+                          showFacilities ? "grid-cols-3" : "grid-cols-2",
                         )}
                       >
                         {showFacilities ? (
@@ -1603,15 +1658,15 @@ export function AccountManagementWorkspace({
                           type="button"
                           disabled={Boolean(
                             currentUserId &&
-                              account.id === currentUserId &&
-                              isActive
+                            account.id === currentUserId &&
+                            isActive,
                           )}
                           onClick={() => handleToggleStatus(account)}
                           className={cn(
                             "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-lg border px-2 font-primary text-xs font-semibold transition-colors disabled:pointer-events-none disabled:opacity-40",
                             isActive
                               ? "border-red-200/90 bg-red-50/70 text-destructive active:bg-red-100"
-                              : "border-blue-200/90 bg-blue-50/70 text-brand-blue active:bg-blue-100"
+                              : "border-blue-200/90 bg-blue-50/70 text-brand-blue active:bg-blue-100",
                           )}
                         >
                           {isActive ? "ระงับ" : "ปลดระงับ"}
@@ -1803,7 +1858,10 @@ export function AccountManagementWorkspaceSkeleton() {
         <div className="mt-3.5 overflow-hidden rounded-lg border border-slate-200/90">
           <div className="divide-y divide-slate-100 px-4 py-2">
             {Array.from({ length: 5 }).map((_, idx) => (
-              <div key={idx} className="flex items-center justify-between py-3.5">
+              <div
+                key={idx}
+                className="flex items-center justify-between py-3.5"
+              >
                 <div className="flex items-center gap-3">
                   <Skeleton className="size-4 rounded" />
                   <Skeleton className="size-8 rounded-md" />

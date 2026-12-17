@@ -11,6 +11,11 @@ import {
 } from "@/app/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
+const DEFAULT_DRAWER_WIDTH = 460;
+const MIN_DRAWER_WIDTH = 400;
+const MAX_DRAWER_WIDTH = 960;
+const DESKTOP_BREAKPOINT_QUERY = "(min-width: 1024px)";
+
 export interface SlideOverSheetProps {
   readonly open: boolean;
   readonly onClose: () => void;
@@ -19,6 +24,10 @@ export interface SlideOverSheetProps {
   readonly description?: string;
   readonly children: React.ReactNode;
   readonly className?: string;
+  readonly resizable?: boolean;
+  readonly defaultWidth?: number;
+  readonly minWidth?: number;
+  readonly maxWidth?: number;
 }
 
 export function SlideOverSheet({
@@ -29,7 +38,89 @@ export function SlideOverSheet({
   description,
   children,
   className,
+  resizable = true,
+  defaultWidth = DEFAULT_DRAWER_WIDTH,
+  minWidth = MIN_DRAWER_WIDTH,
+  maxWidth = MAX_DRAWER_WIDTH,
 }: SlideOverSheetProps) {
+  const [isDesktop, setIsDesktop] = React.useState<boolean>(false);
+  const [drawerWidth, setDrawerWidth] = React.useState<number>(defaultWidth);
+  const [isResizing, setIsResizing] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    const media = window.matchMedia(DESKTOP_BREAKPOINT_QUERY);
+    const update = () => setIsDesktop(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  const clampWidth = React.useCallback(
+    (rawWidth: number): number => {
+      const viewportCap =
+        typeof window !== "undefined"
+          ? Math.max(minWidth, window.innerWidth - 96)
+          : maxWidth;
+      const effectiveMax = Math.min(maxWidth, viewportCap);
+      return Math.min(effectiveMax, Math.max(minWidth, Math.round(rawWidth)));
+    },
+    [minWidth, maxWidth]
+  );
+
+  const handleResizePointerDown = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!resizable || !isDesktop) return;
+      event.preventDefault();
+
+      const startX = event.clientX;
+      const startWidth = drawerWidth;
+      setIsResizing(true);
+
+      const prevUserSelect = document.body.style.userSelect;
+      const prevCursor = document.body.style.cursor;
+      document.body.style.userSelect = "none";
+      document.body.style.cursor = "col-resize";
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        const deltaX = startX - moveEvent.clientX;
+        setDrawerWidth(clampWidth(startWidth + deltaX));
+      };
+
+      const handlePointerUp = () => {
+        setIsResizing(false);
+        document.body.style.userSelect = prevUserSelect;
+        document.body.style.cursor = prevCursor;
+        window.removeEventListener("pointermove", handlePointerMove);
+        window.removeEventListener("pointerup", handlePointerUp);
+        window.removeEventListener("pointercancel", handlePointerUp);
+      };
+
+      window.addEventListener("pointermove", handlePointerMove);
+      window.addEventListener("pointerup", handlePointerUp);
+      window.addEventListener("pointercancel", handlePointerUp);
+    },
+    [resizable, isDesktop, drawerWidth, clampWidth]
+  );
+
+  const handleResizeKeyDown = React.useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!resizable || !isDesktop) return;
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setDrawerWidth((prev) => clampWidth(prev + 32));
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        setDrawerWidth((prev) => clampWidth(prev - 32));
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        setDrawerWidth(clampWidth(defaultWidth));
+      }
+    },
+    [resizable, isDesktop, clampWidth, defaultWidth]
+  );
+
+  const applyDesktopWidth = resizable && isDesktop;
+
   return (
     <Sheet
       open={open}
@@ -46,8 +137,48 @@ export function SlideOverSheet({
     >
       <SheetContent
         side="right"
-        className={cn("p-0", className)}
+        style={
+          applyDesktopWidth
+            ? {
+                width: `${drawerWidth}px`,
+                maxWidth: "calc(100vw - 64px)",
+              }
+            : undefined
+        }
+        className={cn(
+          "p-0",
+          applyDesktopWidth && "sm:max-w-none",
+          isResizing && "transition-none",
+          className
+        )}
       >
+        {applyDesktopWidth ? (
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="ลากเพื่อปรับความกว้างแผงด้านข้าง (ดับเบิลคลิกเพื่อรีเซ็ต)"
+            aria-valuemin={minWidth}
+            aria-valuemax={maxWidth}
+            aria-valuenow={drawerWidth}
+            title="ลากเพื่อปรับความกว้าง (ดับเบิลคลิกเพื่อรีเซ็ต)"
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={() => setDrawerWidth(clampWidth(defaultWidth))}
+            onKeyDown={handleResizeKeyDown}
+            className="group absolute inset-y-0 -left-1.5 z-20 hidden w-3 cursor-col-resize items-center justify-center focus-visible:outline-none lg:flex"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "h-12 w-1 rounded-full transition-all duration-150",
+                isResizing
+                  ? "h-20 bg-brand-blue"
+                  : "bg-slate-300/0 group-hover:bg-slate-300 group-focus-visible:bg-brand-blue"
+              )}
+            />
+          </div>
+        ) : null}
+
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           {description ? (
