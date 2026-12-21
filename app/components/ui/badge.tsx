@@ -27,6 +27,7 @@ export interface BadgeProps
     VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
+  // แสดงป้ายกำกับสถานะหรือหมวดหมู่ตามธีมสีที่เลือก
   return (
     <span
       data-slot="badge"

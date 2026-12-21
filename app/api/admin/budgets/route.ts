@@ -9,6 +9,7 @@ import { createFiscalYear, listFiscalYears } from "@/services/budget";
 
 // ดึงรายการปีงบประมาณทั้งหมด (เฉพาะ admin)
 export async function GET(req: NextRequest): Promise<NextResponse> {
+  // ดึงรายการปีงบประมาณทั้งหมด (เฉพาะผู้ดูแลระบบ)
   try {
     // ตรวจการเข้าสู่ระบบและสิทธิ์เฉพาะ admin
     const guard = await guardProtectedRequest(req, { roles: ["admin"] });
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
 // สร้างปีงบประมาณใหม่ (เฉพาะ admin)
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // สร้างปีงบประมาณใหม่ (เฉพาะผู้ดูแลระบบ)
   try {
     // ตรวจ Origin (กัน CSRF) + Rate Limit + สิทธิ์ admin + อ่าน JSON body
     const guard = await guardProtectedJson(req, {

@@ -101,6 +101,7 @@ type DrawerMode =
 const PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
 
 function formatThaiDateShort(isoDate: string): string {
+  // แปลงวันที่ ISO เป็นรูปแบบย่อภาษาไทย
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return "-";
   return new Intl.DateTimeFormat("th-TH", {
@@ -145,6 +146,7 @@ export function AccountManagementWorkspace({
   onToggleAccountStatus,
   onAssignFacility,
 }: AccountManagementWorkspaceProps) {
+  // พื้นที่ทำงานหลักสำหรับค้นหา กรอง เรียงลำดับ และจัดการบัญชีผู้ใช้
   const router = useRouter();
   const [accounts, setAccounts] =
     React.useState<readonly AccountItemDTO[]>(initialAccounts);
@@ -356,6 +358,7 @@ export function AccountManagementWorkspace({
     !allPageSelected;
 
   const handleToggleSelectAllPage = () => {
+    // เลือกหรือยกเลิกการเลือกบัญชีทั้งหมดในหน้าปัจจุบัน
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (allPageSelected) {
@@ -368,6 +371,7 @@ export function AccountManagementWorkspace({
   };
 
   const handleToggleSelectRow = (accountId: string) => {
+    // สลับการเลือกบัญชีรายแถวสำหรับจัดการแบบกลุ่ม
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(accountId)) {
@@ -380,6 +384,7 @@ export function AccountManagementWorkspace({
   };
 
   const handleColumnSort = (field: TableSortField) => {
+    // สลับทิศทางหรือเปลี่ยนคอลัมน์ที่ใช้เรียงลำดับตาราง
     if (sortField === field) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -389,20 +394,24 @@ export function AccountManagementWorkspace({
   };
 
   const toggleColumnVisibility = (key: ToggleableColumnKey) => {
+    // สลับการแสดงหรือซ่อนคอลัมน์ในตาราง
     setVisibleColumns((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const handleSearchChange = (value: string) => {
+    // อัปเดตคำค้นหาและรีเซ็ตกลับไปหน้าแรก
     setSearchQuery(value);
     setCurrentPage(1);
   };
 
   const handleStatusFilterChange = (filter: AccountFilterStatus) => {
+    // เปลี่ยนตัวกรองสถานะบัญชีและรีเซ็ตกลับไปหน้าแรก
     setStatusFilter(filter);
     setCurrentPage(1);
   };
 
   const handleResetFilters = () => {
+    // ล้างคำค้นหาและตัวกรองทั้งหมดกลับเป็นค่าเริ่มต้น
     setSearchQuery("");
     setStatusFilter("all");
     setPositionFilter("all");
@@ -410,29 +419,35 @@ export function AccountManagementWorkspace({
   };
 
   const handleCloseSheet = () => {
+    // ปิดลิ้นชักด้านข้าง
     setSheetOpen(false);
   };
 
   const handleSheetCloseComplete = () => {
+    // รีเซ็ตโหมดลิ้นชักหลังปิดสนิทแล้ว
     setDrawerMode({ kind: "create", tab: "single" });
   };
 
   const handleOpenCreate = (tab: "single" | "csv" = "single") => {
+    // เปิดลิ้นชักเพิ่มบัญชีใหม่หรือนำเข้า CSV
     setDrawerMode({ kind: "create", tab });
     setSheetOpen(true);
   };
 
   const handleOpenEdit = (account: AccountItemDTO) => {
+    // เปิดลิ้นชักแก้ไขข้อมูลบัญชีที่เลือก
     setDrawerMode({ kind: "edit", accountId: account.id });
     setSheetOpen(true);
   };
 
   const handleOpenFacilities = (staff: AccountItemDTO) => {
+    // เปิดลิ้นชักมอบหมายสนามให้เจ้าหน้าที่ที่เลือก
     setDrawerMode({ kind: "facilities", staffId: staff.id });
     setSheetOpen(true);
   };
 
   const handleCreate = async (input: CreateAccountInput): Promise<boolean> => {
+    // บันทึกบัญชีใหม่เข้าระบบและอัปเดตรายการในตาราง
     setIsSubmitting(true);
     try {
       let createdUsername = input.username;
@@ -466,6 +481,7 @@ export function AccountManagementWorkspace({
   };
 
   const handleUpdate = async (input: UpdateAccountInput): Promise<boolean> => {
+    // บันทึกการแก้ไขข้อมูลบัญชีและอัปเดตรายการในตาราง
     setIsSubmitting(true);
     try {
       if (onUpdateAccount) {
@@ -504,6 +520,7 @@ export function AccountManagementWorkspace({
   const handleImportCsv = async (
     rows: readonly CreateAccountInput[],
   ): Promise<boolean> => {
+    // นำเข้าบัญชีหลายรายการจากไฟล์ CSV และอัปเดตตาราง
     setIsSubmitting(true);
     try {
       let importedCount = rows.length;
@@ -545,6 +562,7 @@ export function AccountManagementWorkspace({
     staffId: string,
     selectedFacilityId: number | null,
   ): Promise<boolean> => {
+    // บันทึกการมอบหมายสนามให้เจ้าหน้าที่และอัปเดตสถานะสนามในหน้าจอ
     setIsSubmitting(true);
     try {
       if (onAssignFacility) {
@@ -588,6 +606,7 @@ export function AccountManagementWorkspace({
   };
 
   const handleToggleStatus = async (account: AccountItemDTO) => {
+    // ตรวจสอบเงื่อนไขผู้ดูแลสนาม ถามยืนยัน และสลับสถานะใช้งาน/ระงับสิทธิ์
     const isSuspending = account.status === "active";
     const nextStatus = isSuspending ? "suspended" : "active";
 
@@ -641,6 +660,7 @@ export function AccountManagementWorkspace({
   };
 
   const handleBulkStatusChange = async (nextStatus: "active" | "suspended") => {
+    // เปลี่ยนสถานะใช้งาน/ระงับสิทธิ์พร้อมกันหลายบัญชีที่เลือกไว้
     const targetAccounts = accounts.filter(
       (item) => validSelectedIds.has(item.id) && item.status !== nextStatus,
     );
@@ -721,6 +741,7 @@ export function AccountManagementWorkspace({
   };
 
   const renderSortIcon = (field: TableSortField) => {
+    // แสดงไอคอนลูกศรเรียงลำดับตามคอลัมน์และทิศทางปัจจุบัน
     if (sortField !== field) {
       return (
         <ArrowUpDown className="size-3.5 text-slate-400" aria-hidden="true" />
@@ -1823,6 +1844,7 @@ export function AccountManagementWorkspace({
 }
 
 export function AccountManagementWorkspaceSkeleton() {
+  // แสดงโครงร่างระหว่างรอโหลดหน้าจัดการบัญชีผู้ใช้
   return (
     <div
       role="status"

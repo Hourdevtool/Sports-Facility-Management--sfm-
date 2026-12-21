@@ -11,6 +11,7 @@ export async function PATCH(
   req: NextRequest,
   context: AccountRouteContext
 ): Promise<NextResponse> {
+  // อัปเดตข้อมูลบัญชี รหัสผ่าน หรือสถานะการใช้งานของบัญชีตามรหัส (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedJson(req, {
       roles: ["admin"],

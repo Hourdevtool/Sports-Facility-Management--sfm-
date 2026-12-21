@@ -3,6 +3,7 @@ import { clearSessionCookie } from "@/lib/auth/session";
 import { isTrustedOrigin, jsonError, jsonOk } from "@/lib/http";
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // ออกจากระบบโดยล้าง session cookie ออกจากเบราว์เซอร์
   try {
     if (!isTrustedOrigin(req)) {
       return jsonError("คำขอไม่ได้มาจากแหล่งที่อนุญาต", 403);

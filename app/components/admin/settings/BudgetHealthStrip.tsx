@@ -13,6 +13,7 @@ export function BudgetHealthStrip({
   usedAmount,
   trancheCount,
 }: BudgetHealthStripProps) {
+  // แถบสรุปสถานะงบประมาณคงเหลือ งบรวมที่ได้รับ และสัดส่วนการใช้จ่าย
   const remainingAmount = Math.max(0, totalAllocated - usedAmount);
   const utilizationPercent =
     totalAllocated > 0

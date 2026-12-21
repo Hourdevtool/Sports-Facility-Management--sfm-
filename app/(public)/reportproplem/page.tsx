@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default function ReportPage() {
+  // หน้าแจ้งปัญหาสนามกีฬาและอุปกรณ์ พร้อมพื้นหลังตกแต่งและพื้นที่ทำงานแจ้งซ่อม
   return (
     <main className="relative min-h-dvh overflow-hidden bg-[#F8FAFC] pt-24 pb-16 selection:bg-brand-yellow/40 selection:text-slate-900 sm:pt-28 sm:pb-24">
       {/* Ambient background accents */}

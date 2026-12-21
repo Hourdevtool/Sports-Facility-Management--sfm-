@@ -11,6 +11,7 @@ export async function PATCH(
   req: NextRequest,
   context: BudgetRouteContext
 ): Promise<NextResponse> {
+  // อัปเดตสถานะหรือวันเปิด-ปิดของปีงบประมาณตามรหัส (เฉพาะผู้ดูแลระบบ)
   try {
     // ตรวจ Origin (กัน CSRF) + Rate Limit + สิทธิ์ admin + แปลง JSON body
     const guard = await guardProtectedJson(req, {

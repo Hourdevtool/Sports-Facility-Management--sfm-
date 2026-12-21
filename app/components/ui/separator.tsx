@@ -10,6 +10,7 @@ function Separator({
   orientation = "horizontal",
   ...props
 }: SeparatorPrimitive.Props) {
+  // เส้นคั่นแบ่งส่วนเนื้อหา รองรับทั้งแนวนอนและแนวตั้ง
   return (
     <SeparatorPrimitive
       data-slot="separator"

@@ -16,6 +16,7 @@ const VALID_ROLES: ReadonlySet<string> = new Set(tb_users.role.enumValues);
 
 // อ่าน SESSION_SECRET 
 function getSecretKey(): Uint8Array {
+  // อ่านและตรวจสอบความยาวของ SESSION_SECRET ก่อนแปลงเป็นคีย์สำหรับเซ็น JWT
   const secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error("SESSION_SECRET must be set and at least 32 characters.");
@@ -27,6 +28,7 @@ function getSecretKey(): Uint8Array {
 function isSessionPayload(
   payload: JWTPayload
 ): payload is JWTPayload & SessionPayload {
+  // ตรวจโครงสร้าง payload ของ JWT ว่ามี sub และ role ที่ถูกต้อง
   return (
     typeof payload.sub === "string" &&
     payload.sub.length > 0 &&
@@ -37,6 +39,7 @@ function isSessionPayload(
 
 // ออก JWT token
 export async function signSession(payload: SessionPayload): Promise<string> {
+  // สร้างและลงนาม JWT token สำหรับเซสชันผู้ใช้
   return new SignJWT({ role: payload.role })
     .setProtectedHeader({ alg: JWT_ALG })
     .setSubject(payload.sub)
@@ -51,6 +54,7 @@ export async function signSession(payload: SessionPayload): Promise<string> {
 export async function verifySession(
   token: string
 ): Promise<SessionPayload | null> {
+  // ตรวจสอบความถูกต้องของ JWT token และคืนข้อมูลเซสชันถ้าผ่าน
   try {
     const { payload } = await jwtVerify(token, getSecretKey(), {
       algorithms: [JWT_ALG],
@@ -67,6 +71,7 @@ export async function verifySession(
 
 // แนบ HttpOnly Cookie ลง Response
 export function setSessionCookie(res: NextResponse, token: string): void {
+  // ตั้งค่าคุกกี้เซสชันแบบ HttpOnly ลงใน response
   res.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true, // กัน JS อ่าน (กัน XSS)
     secure: process.env.NODE_ENV === "production", // บังคับ HTTPS บน prod
@@ -78,6 +83,7 @@ export function setSessionCookie(res: NextResponse, token: string): void {
 
 // ลบ Cookie ตอน logout
 export function clearSessionCookie(res: NextResponse): void {
+  // ล้างคุกกี้เซสชันออกจากเบราว์เซอร์เมื่อผู้ใช้ออกจากระบบ
   res.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -91,6 +97,7 @@ export function clearSessionCookie(res: NextResponse): void {
 export async function getSessionFromRequest(
   req: NextRequest
 ): Promise<SessionPayload | null> {
+  // ดึงและตรวจสอบเซสชันจากคุกกี้ในคำขอ HTTP
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
   return verifySession(token);
@@ -98,6 +105,7 @@ export async function getSessionFromRequest(
 
 // อ่านและตรวจ Session จาก Server Component
 export async function getServerSession(): Promise<SessionPayload | null> {
+  // ดึงและตรวจสอบเซสชันจากคุกกี้ฝั่ง Server Component
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;

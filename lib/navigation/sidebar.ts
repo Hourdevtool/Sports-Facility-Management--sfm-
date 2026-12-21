@@ -197,10 +197,12 @@ export const SIDEBAR_MENUS_BY_ROLE: Readonly<
 export function getSidebarMenusByRole(
   role: UserRole
 ): readonly SidebarNavItem[] {
+  // คืนค่ารายการเมนูแถบข้างตามบทบาทผู้ใช้
   return SIDEBAR_MENUS_BY_ROLE[role];
 }
 
 export function getSidebarRoleTitle(role: UserRole): string {
+  // คืนค่าชื่อตำแหน่งภาษาไทยสำหรับแสดงในแถบข้าง
   return SIDEBAR_ROLE_TITLES[role];
 }
 
@@ -208,6 +210,7 @@ export function isSidebarItemActive(
   pathname: string,
   item: SidebarNavItem
 ): boolean {
+  // ตรวจว่าเมนูแถบข้างรายการนี้ตรงกับหน้าที่กำลังเปิดอยู่หรือไม่
   if (item.exact) {
     return pathname === item.href;
   }
@@ -215,6 +218,7 @@ export function isSidebarItemActive(
 }
 
 export function getThaiInitial(fullName: string): string {
+  // ดึงตัวอักษรแรกของชื่อเต็มสำหรับแสดงในอวตารเริ่มต้น
   const trimmed = fullName.trim();
   if (!trimmed) return "ผ";
   return Array.from(trimmed)[0] ?? "ผ";

@@ -6,6 +6,7 @@ function Label({
   className,
   ...props
 }: React.ComponentProps<"label">) {
+  // ป้ายชื่อกำกับช่องกรอกข้อมูล (Label) ที่รองรับสถานะ disabled ร่วมกับ input
   return (
     <label
       data-slot="label"

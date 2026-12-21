@@ -17,6 +17,7 @@ const NO_STORE_HEADERS = {
 
 // ส่ง Response
 export function jsonOk<T>(data: T, status = 200): NextResponse {
+  // สร้าง JSON response กรณีทำงานสำเร็จ พร้อมแนบ header ห้ามแคช
   return NextResponse.json(
     { ok: true, data },
     { status, headers: NO_STORE_HEADERS }
@@ -29,6 +30,7 @@ export function jsonError(
   status: number,
   retryAfterSeconds?: number
 ): NextResponse {
+  // สร้าง JSON response กรณีเกิดข้อผิดพลาด พร้อมกำหนด Retry-After ถ้าระบุ
   const headers: Record<string, string> = { ...NO_STORE_HEADERS };
   if (retryAfterSeconds !== undefined) {
     headers["Retry-After"] = String(retryAfterSeconds);
@@ -38,6 +40,7 @@ export function jsonError(
 
 // กัน CSRF ข้ามโดเมน: Origin ต้องตรงกับ Host 
 export function isTrustedOrigin(req: NextRequest): boolean {
+  // ตรวจว่า Origin ของคำขอตรงกับ Host ปัจจุบันเพื่อป้องกัน CSRF
   const origin = req.headers.get("origin");
   if (!origin) return true;
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
@@ -51,6 +54,7 @@ export function isTrustedOrigin(req: NextRequest): boolean {
 
 // ดึง IP จริงของผู้ใช้งาน 
 export function getClientIp(req: NextRequest): string {
+  // ดึงเลข IP จริงของผู้ส่งคำขอจาก header ของ proxy
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
@@ -67,6 +71,7 @@ export async function readJsonBody(
   | { ok: true; data: unknown }
   | { ok: false; status: number; message: string }
 > {
+  // ตรวจ Content-Type, ขนาดข้อมูล และแปลง body เป็น JSON
   const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
   if (!contentType.includes("application/json")) {
     return { ok: false, status: 415, message: "รองรับเฉพาะ application/json" };
@@ -89,6 +94,7 @@ export async function guardProtectedRequest(
   req: NextRequest,
   options: ProtectedRequestOptions = {}
 ): Promise<GuardResult<{ readonly session: SessionPayload }>> {
+  // ตรวจสิทธิ์คำขอฝั่ง API ทั้ง Origin, Rate Limit, Session และ Role
   // 1. ตรวจ Origin (กัน CSRF เมื่อเปิดใช้งาน)
   if (options.checkOrigin && !isTrustedOrigin(req)) {
     return {
@@ -140,6 +146,7 @@ export async function guardProtectedJson(
   req: NextRequest,
   options: ProtectedJsonOptions = {}
 ): Promise<GuardResult<{ readonly session: SessionPayload; readonly body: unknown }>> {
+  // ตรวจสิทธิ์คำขอและอ่าน JSON body ให้พร้อมใช้งานใน Route Handler
   // 1. ตรวจ Origin + Rate Limit + Session/Role
   const authCheck = await guardProtectedRequest(req, {
     ...options,

@@ -34,17 +34,20 @@ const GENERIC_SAVE_ERROR =
 
 class AccountConflictError extends Error {
   constructor() {
+    // สร้าง error สำหรับกรณีพบข้อมูลบัญชีซ้ำ
     super("account_conflict");
   }
 }
 
 export function parseManagedRole(raw: unknown): ManagedAccountRole | null {
+  // ตรวจสอบและแปลงค่าบทบาทที่อนุญาตให้จัดการได้
   return typeof raw === "string" && MANAGED_ROLES.has(raw)
     ? (raw as ManagedAccountRole)
     : null;
 }
 
 export function parseCommitteePosition(raw: unknown): CommitteePosition | null {
+  // ตรวจสอบและแปลงตำแหน่งคณะกรรมการให้ตรงกับรายการที่กำหนด
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   return ALLOWED_COMMITTEE_POSITIONS.has(trimmed)
@@ -53,11 +56,13 @@ export function parseCommitteePosition(raw: unknown): CommitteePosition | null {
 }
 
 function normalizePhone(raw: string): string {
+  // ตัดช่องว่างและขีดออกจากเบอร์โทรศัพท์
   return raw.trim().replace(/[\s-]/g, "");
 }
 
 // รหัสผ่านเริ่มต้นอัตโนมัติ (เบอร์โทรศัพท์ที่ตัดขีดแล้ว)
 function buildDefaultPassword(normalizedPhone: string): string {
+  // คืนค่ารหัสผ่านเริ่มต้นจากเบอร์โทรศัพท์ที่จัดรูปแบบแล้ว
   return normalizedPhone;
 }
 
@@ -71,6 +76,7 @@ function toAccountDTO(row: {
   readonly committee_position: string | null;
   readonly created_at: Date | null;
 }): AccountItemDTO {
+  // แปลงข้อมูลแถวจากฐานข้อมูลให้อยู่ในรูป AccountItemDTO
   const mappedRole: ManagedAccountRole =
     row.role === "admin"
       ? "admin"
@@ -96,6 +102,7 @@ function parseCreateAccount(
   raw: unknown,
   role: ManagedAccountRole
 ): { ok: true; data: CreateAccountInput } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลสำหรับสร้างบัญชีใหม่
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: GENERIC_INPUT_ERROR };
   }
@@ -139,6 +146,7 @@ function chunkArray<T>(
   items: readonly T[],
   size: number
 ): readonly (readonly T[])[] {
+  // แบ่งอาร์เรย์ออกเป็นชุดย่อยตามขนาดที่กำหนด
   const chunks: T[][] = [];
   for (let i = 0; i < items.length; i += size) {
     chunks.push(items.slice(i, i + size));
@@ -150,6 +158,7 @@ function chunkArray<T>(
 export async function listAccountByRole(
   role: ManagedAccountRole
 ): Promise<ServiceResult<readonly AccountItemDTO[]>> {
+  // ดึงรายชื่อบัญชีทั้งหมดตามบทบาทที่ระบุ
   const rows = await db
     .select({
       user_id: tb_users.user_id,
@@ -173,6 +182,7 @@ export async function createAccountByRole(
   role: ManagedAccountRole,
   rawInput: unknown
 ): Promise<ServiceResult<AccountItemDTO>> {
+  // สร้างบัญชีใหม่ตามบทบาทพร้อมตั้งรหัสผ่านเริ่มต้น
   const parsed = parseCreateAccount(rawInput, role);
   if (!parsed.ok) return { ok: false, status: 400, message: parsed.message };
 
@@ -238,6 +248,7 @@ export async function importAccountsBatchByRole(
   role: ManagedAccountRole,
   rawInput: unknown
 ): Promise<ServiceResult<readonly AccountItemDTO[]>> {
+  // นำเข้าบัญชีจำนวนมากจากไฟล์ CSV แบบแบ่งชุดใน transaction เดียว
   if (
     typeof rawInput !== "object" ||
     rawInput === null ||
@@ -304,6 +315,7 @@ export async function importAccountsBatchByRole(
 
   try {
     const created = await db.transaction(async (tx) => {
+      // ตรวจสอบข้อมูลซ้ำและบันทึกบัญชีทีละชุดใน transaction
       for (const chunk of chunks) {
         const usernames = chunk.map((r) => r.username);
         const phones = chunk.map((r) => r.phone_number);
@@ -360,6 +372,7 @@ interface ParsedAccountPatch {
 function parseAccountPatchInput(
   raw: unknown
 ): { ok: true; data: ParsedAccountPatch } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลสำหรับแก้ไขบัญชี
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: GENERIC_INPUT_ERROR };
   }
@@ -468,6 +481,7 @@ export async function updateManagedAccount(
   rawInput: unknown,
   actorUserId?: string
 ): Promise<ServiceResult<AccountItemDTO>> {
+  // อัปเดตข้อมูลบัญชี รหัสผ่าน ตำแหน่ง หรือสถานะการใช้งาน
   const trimmedId = accountId.trim();
   if (!trimmedId) {
     return { ok: false, status: 400, message: GENERIC_INPUT_ERROR };

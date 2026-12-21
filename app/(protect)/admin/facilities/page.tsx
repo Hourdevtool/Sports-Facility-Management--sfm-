@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 };
 
 async function FacilitiesWorkspaceLoader() {
+  // ตรวจสอบสิทธิ์แอดมิน แล้วโหลดข้อมูลสนามกีฬาและรายชื่อเจ้าหน้าที่พร้อมกัน
   const session = await getServerSession();
   if (!session || session.role !== "admin") {
     redirect("/login");
@@ -31,7 +32,9 @@ async function FacilitiesWorkspaceLoader() {
   const initialFacilities = facilitiesRes.ok ? facilitiesRes.data : [];
   const staffOptions: readonly FacilityStaffMemberDTO[] = staffRes.ok
     ? staffRes.data
+        // คัดเฉพาะเจ้าหน้าที่ที่ยังใช้งานอยู่มาเป็นตัวเลือกผู้ดูแลสนาม
         .filter((member) => member.status === "active")
+        // แปลงข้อมูลเจ้าหน้าที่ให้อยู่ในรูปแบบตัวเลือกสำหรับฟอร์มจัดการสนาม
         .map((member) => ({
           id: member.id,
           fullName: member.fullName,
@@ -49,6 +52,7 @@ async function FacilitiesWorkspaceLoader() {
 }
 
 export default function AdminFacilitiesPage() {
+  // หน้าจัดการสนามกีฬาสำหรับแอดมิน พร้อม Suspense ระหว่างโหลดข้อมูล
   return (
     <Suspense fallback={<FacilityManagementWorkspaceSkeleton />}>
       <FacilitiesWorkspaceLoader />

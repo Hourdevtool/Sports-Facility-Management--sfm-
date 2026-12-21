@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
+  // แสดงช่องทำเครื่องหมาย (Checkbox) พร้อมไอคอนติ๊กถูกเมื่อถูกเลือก
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"

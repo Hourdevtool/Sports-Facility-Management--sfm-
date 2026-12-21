@@ -13,6 +13,7 @@ function SelectTrigger({
   children,
   ...props
 }: SelectPrimitive.Trigger.Props) {
+  // ปุ่มกดสำหรับเปิดรายการตัวเลือกแบบเลื่อนลง
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
@@ -31,6 +32,7 @@ function SelectTrigger({
 }
 
 function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+  // แสดงค่าที่ถูกเลือกอยู่ในปุ่ม Select
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
@@ -52,6 +54,7 @@ function SelectContent({
   readonly align?: "start" | "center" | "end";
   readonly alignItemWithTrigger?: boolean;
 }) {
+  // กล่องรายการตัวเลือกที่แสดงผ่าน Portal พร้อมแอนิเมชันเปิดปิด
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
@@ -82,6 +85,7 @@ function SelectItem({
   children,
   ...props
 }: SelectPrimitive.Item.Props) {
+  // ตัวเลือกแต่ละรายการภายในเมนู Select พร้อมเครื่องหมายติ๊กถูกเมื่อถูกเลือก
   return (
     <SelectPrimitive.Item
       data-slot="select-item"

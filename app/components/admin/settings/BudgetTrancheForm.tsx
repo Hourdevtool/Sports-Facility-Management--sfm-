@@ -48,6 +48,7 @@ function resolveInitialSource(source?: string): {
   option: BudgetSourceOption | "";
   custom: string;
 } {
+  // แปลงแหล่งที่มาของงบจากฐานข้อมูลให้ตรงกับตัวเลือกในฟอร์มหรือช่องระบุเอง
   if (!source) return { option: "", custom: "" };
   const matched = BUDGET_SOURCE_OPTIONS.find(
     (item) => item !== BUDGET_SOURCE_OTHER && item === source
@@ -66,6 +67,7 @@ export function BudgetTrancheForm({
   onAddTranche,
   onUpdateTranche,
 }: BudgetTrancheFormProps) {
+  // ฟอร์มเพิ่มหรือแก้ไขรายการก้อนงบประมาณพร้อมตรวจสอบความถูกต้อง
   const amountId = React.useId();
   const sourceId = React.useId();
   const customSourceId = React.useId();
@@ -100,6 +102,7 @@ export function BudgetTrancheForm({
 
   // เลือกแหล่งที่มาพร้อมล้าง error ที่เกี่ยวข้อง
   const selectSourceOption = (option: BudgetSourceOption) => {
+    // อัปเดตตัวเลือกแหล่งที่มาของงบและล้างข้อความแจ้งเตือนที่เกี่ยวข้อง
     setSourceOption(option);
     if (option !== BUDGET_SOURCE_OTHER) {
       setCustomSource("");
@@ -118,6 +121,7 @@ export function BudgetTrancheForm({
     event: React.KeyboardEvent<HTMLButtonElement>,
     index: number
   ) => {
+    // รองรับการเลื่อนเลือกแหล่งที่มาของงบด้วยปุ่มลูกศรบนคีย์บอร์ด
     if (fieldsDisabled) return;
     const total = BUDGET_SOURCE_OPTIONS.length;
     let nextIndex: number | null = null;
@@ -146,6 +150,7 @@ export function BudgetTrancheForm({
     Number.isFinite(parsedPreview) && parsedPreview > 0;
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    // ตรวจสอบข้อมูลก้อนงบประมาณ โฟกัสฟิลด์ที่ผิดพลาด และส่งบันทึก
     event.preventDefault();
     if (fieldsDisabled) return;
 
@@ -538,6 +543,7 @@ export function BudgetTrancheForm({
 
 // Skeleton ของฟอร์มก้อนงบประมาณ (ใช้ซ้ำร่วมกับ Workspace Skeleton ได้เลย)
 export function BudgetTrancheFormSkeleton() {
+  // แสดงโครงร่างระหว่างรอโหลดฟอร์มก้อนงบประมาณ
   return (
     <div className="space-y-5" aria-hidden="true">
       <div className="space-y-2">

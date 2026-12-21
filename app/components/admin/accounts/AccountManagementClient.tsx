@@ -28,6 +28,7 @@ async function requestJson<T>(
   method: "POST" | "PATCH",
   body: unknown,
 ): Promise<ApiEnvelope<T>> {
+  // ส่งคำขอ API แบบ JSON พร้อมจัดการข้อผิดพลาดและการเชื่อมต่อ
   try {
     const res = await fetch(url, {
       method,
@@ -58,11 +59,13 @@ export function AccountManagementClient({
   initialFacilities,
   currentUserId,
 }: AccountManagementClientProps) {
+  // คอมโพเนนต์ฝั่ง Client สำหรับเชื่อมต่อการจัดการบัญชีและสนามกับ API
   const importLockRef = React.useRef(false);
 
   // เพิ่มบัญชีเดี่ยว → POST /api/admin/accounts
   const handleCreateAccount = React.useCallback(
     async (input: CreateAccountInput): Promise<AccountItemDTO | null> => {
+      // เรียก API สร้างบัญชีผู้ใช้ใหม่
       const res = await requestJson<AccountItemDTO>(
         "/api/admin/accounts",
         "POST",
@@ -80,6 +83,7 @@ export function AccountManagementClient({
   // แก้ไขข้อมูลบัญชี / เปลี่ยนรหัสผ่าน → PATCH /api/admin/accounts/[id]
   const handleUpdateAccount = React.useCallback(
     async (input: UpdateAccountInput): Promise<AccountItemDTO | null> => {
+      // เรียก API อัปเดตข้อมูลบัญชีหรือรหัสผ่านใหม่
       const res = await requestJson<AccountItemDTO>(
         `/api/admin/accounts/${encodeURIComponent(input.id)}`,
         "PATCH",
@@ -105,6 +109,7 @@ export function AccountManagementClient({
     async (
       rows: readonly CreateAccountInput[],
     ): Promise<readonly AccountItemDTO[] | null> => {
+      // เรียก API นำเข้าบัญชีจาก CSV พร้อมล็อกกันการกดส่งซ้ำ
       if (importLockRef.current || rows.length === 0) return null;
       importLockRef.current = true;
       try {
@@ -131,6 +136,7 @@ export function AccountManagementClient({
       account: AccountItemDTO,
       nextStatus: AccountStatus,
     ): Promise<boolean> => {
+      // เรียก API ระงับหรือปลดระงับสิทธิ์การใช้งานของบัญชี
       const res = await requestJson<AccountItemDTO>(
         `/api/admin/accounts/${encodeURIComponent(account.id)}`,
         "PATCH",
@@ -148,6 +154,7 @@ export function AccountManagementClient({
   // มอบหมายหรือปลดสนามให้เจ้าหน้าที่ → PATCH /api/admin/facilities/assign (รองรับ facilityId = null เพื่อปลดให้ว่าง)
   const handleAssignFacility = React.useCallback(
     async (staffId: string, facilityId: number | null): Promise<boolean> => {
+      // เรียก API มอบหมายหรือปลดสนามที่ดูแลของเจ้าหน้าที่
       const res = await requestJson<FacilityOptionDTO | null>(
         "/api/admin/facilities/assign",
         "PATCH",

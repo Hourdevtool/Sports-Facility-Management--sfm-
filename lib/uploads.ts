@@ -16,12 +16,15 @@ export type UploadCategory = (typeof UPLOAD_CATEGORIES)[number];
 export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 type SupportedImageExt = "png" | "jpg" | "webp";
+type SupportedAnnouncementExt = SupportedImageExt | "pdf";
 
 function getCategoryUploadDir(category: UploadCategory): string {
+  // คืนค่าพาธโฟลเดอร์ปลายทางสำหรับเก็บไฟล์อัปโหลดตามหมวดหมู่
   return path.join(process.cwd(), "public", "uploads", category);
 }
 
 export function detectImageExtension(buffer: Buffer): SupportedImageExt | null {
+  // ตรวจสอบ magic bytes เพื่อระบุนามสกุลไฟล์ภาพ (PNG, JPG หรือ WebP)
   if (buffer.length < 12) return null;
 
   // PNG: 89 50 4E 47
@@ -50,10 +53,33 @@ export function detectImageExtension(buffer: Buffer): SupportedImageExt | null {
   return null;
 }
 
+export function detectAnnouncementFileExtension(
+  buffer: Buffer
+): SupportedAnnouncementExt | null {
+  // ตรวจสอบชนิดไฟล์แนบประกาศว่าเป็นรูปภาพหรือไฟล์ PDF จาก magic bytes
+  const imageExt = detectImageExtension(buffer);
+  if (imageExt) return imageExt;
+
+  // PDF: %PDF- (25 50 44 46 2D)
+  if (
+    buffer.length >= 5 &&
+    buffer[0] === 0x25 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x44 &&
+    buffer[3] === 0x46 &&
+    buffer[4] === 0x2d
+  ) {
+    return "pdf";
+  }
+
+  return null;
+}
+
 export function isSafeUploadPath(
   category: UploadCategory,
   rawPath: string
 ): boolean {
+  // ตรวจว่าพาธไฟล์อยู่ในหมวดหมู่ที่กำหนดและไม่มีอักขระอันตราย
   const pattern = new RegExp(`^/uploads/${category}/[a-zA-Z0-9._-]+$`);
   return rawPath.length <= 255 && pattern.test(rawPath);
 }
@@ -65,6 +91,7 @@ export async function saveUploadedImage(
   | { readonly ok: true; readonly path: string }
   | { readonly ok: false; readonly status: number; readonly message: string }
 > {
+  // ตรวจขนาดและชนิดไฟล์ภาพ แล้วบันทึกไฟล์ลงโฟลเดอร์ของหมวดหมู่ที่กำหนด
   if (file.size <= 0 || file.size > MAX_IMAGE_UPLOAD_BYTES) {
     return { ok: false, status: 413, message: "ขนาดไฟล์ต้องไม่เกิน 10MB" };
   }
@@ -89,6 +116,50 @@ export async function saveUploadedImage(
   return { ok: true, path: `/uploads/${category}/${fileName}` };
 }
 
+export async function saveUploadedAnnouncementFile(file: File): Promise<
+  | {
+      readonly ok: true;
+      readonly path: string;
+      readonly fileName: string;
+      readonly kind: "image" | "pdf";
+    }
+  | { readonly ok: false; readonly status: number; readonly message: string }
+> {
+  // ตรวจและบันทึกไฟล์แนบประกาศ (รูปภาพหรือ PDF) พร้อมคืนข้อมูลสำหรับจัดเก็บ
+  if (file.size <= 0 || file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    return { ok: false, status: 413, message: "ขนาดไฟล์ต้องไม่เกิน 10MB" };
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const ext = detectAnnouncementFileExtension(buffer);
+
+  if (!ext) {
+    return {
+      ok: false,
+      status: 400,
+      message: "รองรับเฉพาะไฟล์ PNG, JPG, WebP หรือ PDF เท่านั้น",
+    };
+  }
+
+  const targetDir = getCategoryUploadDir("announcements");
+  await mkdir(targetDir, { recursive: true });
+
+  const fileName = `${crypto.randomUUID()}.${ext}`;
+  await writeFile(path.join(targetDir, fileName), buffer);
+
+  const safeDisplayName =
+    file.name && file.name.trim().length > 0
+      ? path.basename(file.name.trim()).slice(0, 120)
+      : fileName;
+
+  return {
+    ok: true,
+    path: `/uploads/announcements/${fileName}`,
+    fileName: safeDisplayName,
+    kind: ext === "pdf" ? "pdf" : "image",
+  };
+}
+
 /**
  * ลบไฟล์อัปโหลดเก่าออกจากดิสก์อย่างปลอดภัย (ตรวจ path traversal ก่อนเสมอ, ไม่ throw หากไฟล์ไม่มีอยู่แล้ว)
  */
@@ -96,6 +167,7 @@ export async function deleteUploadedFile(
   category: UploadCategory,
   rawPath: string | null | undefined
 ): Promise<void> {
+  // ลบไฟล์อัปโหลดออกจากดิสก์อย่างปลอดภัยหลังตรวจสอบพาธแล้ว
   if (!rawPath) return;
   const trimmed = rawPath.trim();
   if (!isSafeUploadPath(category, trimmed)) return;

@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default function RegisterPage() {
+  // หน้าสมัครใช้งานระบบ แสดงฝั่งแนะนำระบบคู่กับฟอร์มลงทะเบียน
   return (
     <main className="flex min-h-dvh w-full flex-col bg-brand-blue lg:flex-row-reverse lg:bg-white">
       <AuthShowcasePanel

@@ -13,6 +13,7 @@ import {
 
 // ดึงรายการสนามกีฬาทั้งหมด — เฉพาะ admin (รองรับ ?view=full สำหรับหน้าจัดการสนาม)
 export async function GET(req: NextRequest): Promise<NextResponse> {
+  // ดึงรายการสนามกีฬาทั้งหมดหรือเฉพาะตัวเลือกตามพารามิเตอร์ view (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedRequest(req, { roles: ["admin"] });
     if (!guard.ok) return guard.response;
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
 // เพิ่มสนามกีฬาใหม่ — เฉพาะ admin
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // สร้างข้อมูลสนามกีฬาใหม่ (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedJson(req, {
       roles: ["admin"],

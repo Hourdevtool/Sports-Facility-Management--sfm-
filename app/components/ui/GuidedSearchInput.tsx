@@ -48,6 +48,7 @@ export function GuidedSearchInput({
   onSelectSuggestion,
   className,
 }: GuidedSearchInputProps) {
+  // ช่องค้นหาอัจฉริยะพร้อมตัวกรองด่วน คำแนะนำ และรายการผลลัพธ์แบบโต้ตอบ
   const [open, setOpen] = React.useState<boolean>(false);
   const [highlightedIndex, setHighlightedIndex] = React.useState<number>(-1);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
@@ -56,8 +57,10 @@ export function GuidedSearchInput({
   const listboxId = React.useId();
 
   React.useEffect(() => {
+    // ปิดกล่องแนะนำเมื่อผู้ใช้คลิกนอกพื้นที่ช่องค้นหา
     if (!open) return;
     const handlePointerDown = (event: MouseEvent) => {
+      // ตรวจสอบว่าตำแหน่งคลิกอยู่นอก container หรือไม่
       if (
         containerRef.current &&
         !containerRef.current.contains(event.target as Node)
@@ -67,6 +70,7 @@ export function GuidedSearchInput({
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
+    // ลบตัวดักจับการคลิกเมื่อปิดกล่องหรือถอดคอมโพเนนต์
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [open]);
 
@@ -83,6 +87,7 @@ export function GuidedSearchInput({
       : undefined;
 
   const handleContainerBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    // ปิดกล่องแนะนำเมื่อโฟกัสย้ายออกไปนอกกรอบช่องค้นหา
     const nextFocused = event.relatedTarget as Node | null;
     if (!containerRef.current?.contains(nextFocused)) {
       setOpen(false);
@@ -91,6 +96,7 @@ export function GuidedSearchInput({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // รองรับการนำทางรายการแนะนำด้วยคีย์บอร์ด (Escape, ลูกศรขึ้น/ลง, Enter)
     if (event.key === "Escape") {
       setOpen(false);
       setHighlightedIndex(-1);
@@ -156,8 +162,10 @@ export function GuidedSearchInput({
           aria-activedescendant={activeOptionId}
           aria-autocomplete="list"
           value={value}
+          // เปิดกล่องแนะนำเมื่อช่องค้นหาได้รับโฟกัส
           onFocus={() => setOpen(true)}
           onChange={(e) => {
+            // อัปเดตคำค้นหาและรีเซ็ตตำแหน่งไฮไลต์เมื่อผู้ใช้พิมพ์
             onChange(e.target.value);
             setOpen(true);
             setHighlightedIndex(-1);
@@ -170,6 +178,7 @@ export function GuidedSearchInput({
           <button
             type="button"
             onClick={() => {
+              // ล้างคำค้นหาและคืนโฟกัสกลับไปที่ช่องพิมพ์
               onChange("");
               setHighlightedIndex(-1);
               inputRef.current?.focus();
@@ -197,6 +206,7 @@ export function GuidedSearchInput({
                     key={filter.id}
                     type="button"
                     onClick={() => {
+                      // เลือกตัวกรองด่วนแล้วปิดกล่องแนะนำ
                       filter.onSelect();
                       setOpen(false);
                     }}
@@ -225,6 +235,7 @@ export function GuidedSearchInput({
                     key={hint}
                     type="button"
                     onClick={() => {
+                      // ใส่คำแนะนำที่เลือกลงในช่องค้นหาและโฟกัสต่อ
                       onChange(hint);
                       inputRef.current?.focus();
                     }}
@@ -258,8 +269,10 @@ export function GuidedSearchInput({
                           type="button"
                           role="option"
                           aria-selected={isHighlighted}
+                          // ไฮไลต์รายการเมื่อเลื่อนเมาส์มาวาง
                           onMouseEnter={() => setHighlightedIndex(idx)}
                           onClick={() => {
+                            // เลือกรายการแนะนำแล้วปิดกล่อง
                             onSelectSuggestion?.(item);
                             setOpen(false);
                             setHighlightedIndex(-1);

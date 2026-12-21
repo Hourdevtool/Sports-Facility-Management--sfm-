@@ -8,10 +8,12 @@ export const USER_ROLE_LABELS: Readonly<Record<UserRole, string>> = {
 };
 
 export function getUserRoleLabel(role: UserRole): string {
+  // แปลงรหัสบทบาทผู้ใช้เป็นชื่อภาษาไทยสำหรับแสดงผล
   return USER_ROLE_LABELS[role];
 }
 
 export function formatPhoneNumber(phone: string): string {
+  // จัดรูปแบบเบอร์โทรศัพท์ 9 หรือ 10 หลักให้มีขีดคั่นอ่านง่าย
   const digits = phone.replace(/\D/g, "");
   if (digits.length === 10) {
     return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;

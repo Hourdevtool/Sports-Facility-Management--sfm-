@@ -26,9 +26,11 @@ export function FiscalYearBar({
   onOpenEditDates,
   onToggleYearStatus,
 }: FiscalYearBarProps) {
+  // แถบเลือกปีงบประมาณและปุ่มควบคุมช่วงวันที่หรือสถานะเปิด-ปิดปีงบ
   const isClosed = selectedYear.status === "closed";
 
   const handleRequestEditDates = async () => {
+    // ถามยืนยันเมื่อปีงบปิดแล้วก่อนเปิดฟอร์มแก้ไขช่วงวันที่
     if (isClosed) {
       const confirmed = await notify.confirm({
         title: `แก้ไขช่วงวันที่ของปีงบ ${selectedYear.fiscalYear}?`,
@@ -44,6 +46,7 @@ export function FiscalYearBar({
   };
 
   const handleRequestToggleStatus = async () => {
+    // ถามยืนยันก่อนสลับสถานะเปิดใช้งานหรือปิดปีงบประมาณ
     const isClosing = !isClosed;
     const confirmed = await notify.confirm({
       title: isClosing

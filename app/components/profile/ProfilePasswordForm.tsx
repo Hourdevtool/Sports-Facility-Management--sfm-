@@ -68,6 +68,7 @@ function PasswordField({
   inputRef,
   onChange,
 }: PasswordFieldProps) {
+  // ช่องกรอกรหัสผ่านพร้อมปุ่มสลับแสดง/ซ่อนรหัสผ่านและข้อความแจ้งเตือน
   const [visible, setVisible] = React.useState<boolean>(false);
   const errorId = `${id}-error`;
 
@@ -129,6 +130,7 @@ interface PasswordRuleItemProps {
 }
 
 function PasswordRuleItem({ met, label }: PasswordRuleItemProps) {
+  // แสดงรายการเงื่อนไขความแข็งแรงของรหัสผ่านใหม่พร้อมสถานะผ่าน/ไม่ผ่าน
   return (
     <li
       className={`flex items-center gap-2 font-secondary text-sm ${
@@ -162,6 +164,7 @@ export function ProfilePasswordForm({
   onReset,
   onSubmit,
 }: ProfilePasswordFormProps) {
+  // ฟอร์มเปลี่ยนรหัสผ่านพร้อมตัวช่วยตรวจสอบเงื่อนไขรหัสผ่านใหม่
   const currentPasswordId = React.useId();
   const newPasswordId = React.useId();
   const confirmPasswordId = React.useId();
@@ -172,6 +175,7 @@ export function ProfilePasswordForm({
   const confirmPasswordRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
+    // โฟกัสช่องรหัสผ่านแรกที่มีข้อผิดพลาดหลังตรวจสอบฟอร์ม
     if (errorFocusKey === 0) return;
     if (errors.currentPassword) {
       currentPasswordRef.current?.focus();
@@ -204,6 +208,7 @@ export function ProfilePasswordForm({
   const fieldsDisabled = isSaving || isAccountSuspended;
 
   const handleResetClick = () => {
+    // ล้างข้อมูลรหัสผ่านที่กรอกไว้และโฟกัสช่องรหัสผ่านปัจจุบัน
     onReset();
     requestAnimationFrame(() => {
       currentPasswordRef.current?.focus();

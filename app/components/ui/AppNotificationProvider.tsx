@@ -26,6 +26,7 @@ const TONE_ICON_CONTAINER: Readonly<Record<ConfirmTone, string>> = {
 };
 
 function ConfirmToneIcon({ tone }: { readonly tone: ConfirmTone }) {
+  // แสดงไอคอนตามระดับความสำคัญของกล่องยืนยัน
   if (tone === "destructive") {
     return <TriangleAlert className="size-6" aria-hidden="true" />;
   }
@@ -36,6 +37,7 @@ function ConfirmToneIcon({ tone }: { readonly tone: ConfirmTone }) {
 }
 
 function CenterGlassConfirmDialog() {
+  // กล่องยืนยันแบบกระจกฝ้ากลางจอที่รับคำขอจากคิวแจ้งเตือน
   const [request, setRequest] = React.useState<PendingConfirmRequest | null>(
     null
   );
@@ -47,21 +49,26 @@ function CenterGlassConfirmDialog() {
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
   React.useEffect(() => {
+    // สมัครรับคำขอยืนยันจากคิวกลางและรีเซ็ตสถานะกำลังดำเนินการ
     return subscribeConfirmQueue((next) => {
+      // อัปเดตคำขอยืนยันล่าสุดเข้าสู่ state
       setRequest(next);
       setIsProcessing(false);
     });
   }, []);
 
   React.useEffect(() => {
+    // จัดการโฟกัสเมื่อเปิดและปิดกล่องยืนยันเพื่อการเข้าถึงที่ดี
     if (request) {
       previousFocusRef.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
       const frame = requestAnimationFrame(() => {
+        // เลื่อนโฟกัสไปที่ปุ่มยกเลิกหลังเรนเดอร์
         cancelButtonRef.current?.focus();
       });
+      // ยกเลิก animation frame หากคอมโพเนนต์ถูกถอดออกก่อนทำงาน
       return () => cancelAnimationFrame(frame);
     }
 
@@ -73,11 +80,13 @@ function CenterGlassConfirmDialog() {
   }, [request]);
 
   const handleCancel = React.useCallback(() => {
+    // ปิดกล่องยืนยันและส่งค่า false กลับไปยังผู้เรียก
     if (!request || isProcessing) return;
     settleConfirmRequest(request.id, false);
   }, [request, isProcessing]);
 
   const handleConfirm = React.useCallback(async () => {
+    // ดำเนินการคำสั่งยืนยันและส่งค่า true กลับเมื่อสำเร็จ
     if (!request || isProcessing) return;
 
     if (!request.options.onConfirm) {
@@ -95,14 +104,17 @@ function CenterGlassConfirmDialog() {
   }, [request, isProcessing]);
 
   React.useEffect(() => {
+    // ดักจับปุ่ม Escape เพื่อปิดกล่องยืนยัน
     if (!request) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      // ยกเลิกกล่องยืนยันเมื่อกดปุ่ม Escape
       if (event.key === "Escape") {
         event.preventDefault();
         handleCancel();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
+    // ลบตัวดักจับคีย์บอร์ดเมื่อปิดกล่องหรือเปลี่ยนคำขอ
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [request, handleCancel]);
 
@@ -203,6 +215,7 @@ function CenterGlassConfirmDialog() {
 }
 
 export function AppNotificationProvider() {
+  // ตัวครอบระบบแจ้งเตือน Toast และกล่องยืนยันกลางจอของแอป
   return (
     <>
       <Toaster

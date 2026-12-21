@@ -14,6 +14,7 @@ export function AuthShowcasePanel({
   subtitle = "สำหรับผู้ใช้งาน โค้ช เจ้าหน้าที่ และคณะกรรมการ",
   className,
 }: AuthShowcasePanelProps) {
+  // แสดงแผงประชาสัมพันธ์ด้านข้างสำหรับหน้าเข้าสู่ระบบและสมัครสมาชิก
   return (
     <aside
       aria-label="ข้อมูลระบบ SFM"

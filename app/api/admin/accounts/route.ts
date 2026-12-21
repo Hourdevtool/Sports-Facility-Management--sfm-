@@ -13,6 +13,7 @@ import {
 
 // ดึงรายชื่อบัญชีตาม role (coach | staff) — เฉพาะ admin
 export async function GET(req: NextRequest): Promise<NextResponse> {
+  // ดึงรายการบัญชีผู้ใช้ทั้งหมดตาม role ที่ระบุ (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedRequest(req, { roles: ["admin"] });
     if (!guard.ok) return guard.response;
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
 // สร้างบัญชีใหม่ตาม role (coach | staff) พร้อมรหัสผ่านเริ่มต้นอัตโนมัติ — เฉพาะ admin
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // สร้างบัญชีผู้ใช้ใหม่ตาม role ที่ระบุ (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedJson(req, {
       roles: ["admin"],

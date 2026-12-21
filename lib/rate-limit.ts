@@ -15,6 +15,7 @@ export function checkRateLimit(
   limit: number,
   windowMs: number
 ): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  // ตรวจและนับจำนวนคำขอตาม key ภายในช่วงเวลาที่กำหนด
   const now = Date.now();
 
   // ล้างข้อมูลที่หมดอายุเมื่อ key เริ่มเยอะ
@@ -45,5 +46,6 @@ export function checkRateLimit(
 
 // รีเซ็ตตัวนับ 
 export function resetRateLimit(key: string): void {
+  // ลบตัวนับ rate limit ของ key ที่ระบุออก
   store.delete(key);
 }

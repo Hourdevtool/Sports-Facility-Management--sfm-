@@ -7,9 +7,11 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 
 export function LoadingScreen() {
+  // หน้าจอโหลดระบบธีมสนามกีฬาพร้อมวงแหวนแสดงความคืบหน้า
   const [progress, setProgress] = useState<number>(18);
 
   useEffect(() => {
+    // จำลองการเพิ่มเปอร์เซ็นต์ความคืบหน้าการโหลดอย่างต่อเนื่อง
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
@@ -20,6 +22,7 @@ export function LoadingScreen() {
     }
 
     const intervalId = window.setInterval(() => {
+      // ขยับค่าเปอร์เซ็นต์ขึ้นทีละช่วงจนถึง 98%
       setProgress((prev) => {
         if (prev >= 98) return 98;
         if (prev < 65) return Math.min(65, prev + 7);

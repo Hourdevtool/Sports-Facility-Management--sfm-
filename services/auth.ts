@@ -21,6 +21,7 @@ const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,50}$/;
 const PHONE_REGEX = /^0[0-9]{8,9}$/;
 // ตรวจความถูกต้อง
 function parseLoginInput(raw: unknown): LoginInput | null {
+  // ตรวจสอบและแปลงข้อมูลสำหรับเข้าสู่ระบบ
   console.log(raw);
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return null;
@@ -49,6 +50,7 @@ function parseLoginInput(raw: unknown): LoginInput | null {
 function parseRegisterInput(
   raw: unknown,
 ): { ok: true; data: RegisterInput } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลสมัครสมาชิก
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
   }
@@ -94,6 +96,7 @@ export async function loginUser(
   clientIp: string,
   allowedRoles?: readonly UserRole[],
 ): Promise<ServiceResult<{ token: string; user: AuthUserDTO }>> {
+  // ตรวจสอบสิทธิ์และเข้าสู่ระบบพร้อมจำกัดความถี่ในการลองรหัสผ่าน
   // 1. ตรวจรูปแบบข้อมูล
   const input = parseLoginInput(rawInput);
 
@@ -194,6 +197,7 @@ export async function loginUser(
 export async function registerUser(
   rawInput: unknown,
 ): Promise<ServiceResult<{ token: string; user: AuthUserDTO }>> {
+  // สมัครสมาชิกใหม่ เข้ารหัสรหัสผ่าน และออก session token
   // ตรวจความถูกต้องของข้อมูล
   const parsed = parseRegisterInput(rawInput);
 

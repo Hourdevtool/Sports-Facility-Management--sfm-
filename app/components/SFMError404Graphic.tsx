@@ -26,6 +26,7 @@ interface SevenSegmentDigitProps {
 }
 
 function SevenSegmentDigit({ digit, x, y }: SevenSegmentDigitProps) {
+  // แสดงตัวเลข 7-Segment สำหรับป้ายสกอร์บอร์ดดิจิทัล 404
   const activeSet = new Set<SegmentKey>(DIGIT_ACTIVE_SEGMENTS[digit]);
 
   return (
@@ -64,6 +65,7 @@ export interface SFMError404GraphicProps {
 }
 
 export function SFMError404Graphic({ className }: SFMError404GraphicProps) {
+  // ภาพกราฟิก SVG ป้ายสกอร์บอร์ด 404 พร้อมอุปกรณ์กีฬาบนมุมสนาม
   return (
     <svg
       viewBox="0 0 420 272"

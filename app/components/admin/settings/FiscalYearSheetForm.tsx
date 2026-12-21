@@ -40,6 +40,7 @@ export function FiscalYearSheetForm({
   onCancel,
   onSubmit,
 }: FiscalYearSheetFormProps) {
+  // ฟอร์มสร้างปีงบประมาณใหม่หรือแก้ไขวันเริ่มต้น-สิ้นสุดของปีงบประมาณ
   const yearId = React.useId();
   const startDateId = React.useId();
   const endDateId = React.useId();
@@ -63,6 +64,7 @@ export function FiscalYearSheetForm({
   );
 
   const handleYearChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    // เติมวันเริ่มต้น-สิ้นสุดมาตรฐานของปีงบประมาณไทยให้อัตโนมัติเมื่อเลือกปี
     const nextYear = event.target.value;
     const defaults = getDefaultDatesForThaiFiscalYear(nextYear);
     setFiscalYear(nextYear);
@@ -72,6 +74,7 @@ export function FiscalYearSheetForm({
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    // ตรวจสอบความถูกต้องของปีงบประมาณและช่วงวันที่ก่อนส่งข้อมูล
     event.preventDefault();
     const nextErrors: FiscalFormErrors = {};
 

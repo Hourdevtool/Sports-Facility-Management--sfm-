@@ -12,12 +12,14 @@ import * as THREE from "three";
 gsap.registerPlugin(ScrollTrigger);
 
 function Header() {
+  // ส่วนหัวหน้าแรก (Hero Section) พร้อมแอนิเมชัน GSAP และโมเดลสนามกีฬา 3 มิติ
   const heroRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const ballsContainerRef = useRef<HTMLDivElement>(null);
 
   // GSAP Coordinated Stage Reveal + Masked Text + SVG Draw + Scroll Parallax
   useEffect(() => {
+    // ตั้งค่าแอนิเมชันเปิดหน้าจอ ลูกบอลลอย และพารัลแลกซ์ตามการเลื่อน
     const heroEl = heroRef.current;
     if (!heroEl) return;
 
@@ -29,6 +31,7 @@ function Header() {
         isReducedMotion: "(prefers-reduced-motion: reduce)",
       },
       (context) => {
+        // ตรวจสอบการตั้งค่าลดการเคลื่อนไหวและรันไทม์ไลน์แอนิเมชัน GSAP
         const { isMotionAllowed } = context.conditions as {
           isMotionAllowed: boolean;
           isReducedMotion: boolean;
@@ -252,6 +255,7 @@ function Header() {
   }, []);
 
   useEffect(() => {
+    // สร้างฉาก Three.js โหลดโมเดลสนามกีฬา 3 มิติ และจัดการการหมุนและปรับขนาด
     const container = containerRef.current;
     if (!container) return;
 
@@ -314,15 +318,18 @@ function Header() {
     let isUserInteracting = false;
 
     const handleControlStart = () => {
+      // บันทึกสถานะเมื่อผู้ใช้เริ่มลากหมุนโมเดล 3 มิติ
       isUserInteracting = true;
     };
     const handleControlEnd = () => {
+      // บันทึกสถานะเมื่อผู้ใช้ปล่อยการหมุนโมเดล 3 มิติ
       isUserInteracting = false;
     };
     controls.addEventListener("start", handleControlStart);
     controls.addEventListener("end", handleControlEnd);
 
     const updateDimensions = () => {
+      // ปรับขนาดแคนวาสและคำนวณระยะกล้องให้โมเดลพอดีกับกรอบการ์ด
       const width = container.clientWidth;
       const height = container.clientHeight;
       if (width === 0 || height === 0) return;
@@ -363,6 +370,7 @@ function Header() {
     loader.load(
       "/minimal-sports-gym.glb",
       (gltf) => {
+        // จัดกึ่งกลางโมเดล ตั้งค่าเงา และเล่นแอนิเมชันเปิดตัวโมเดล 3 มิติ
         const loadedModel = gltf.scene;
 
         loadedModel.traverse((child) => {
@@ -416,6 +424,7 @@ function Header() {
       },
       undefined,
       (error: unknown) => {
+        // แสดงข้อผิดพลาดในคอนโซลเมื่อโหลดโมเดล 3 มิติไม่สำเร็จ
         console.error("Failed to load 3D model:", error);
       }
     );
@@ -423,6 +432,7 @@ function Header() {
     // 7. Animation Loop: ลอยขึ้น-ลงช้าๆ + อัปเดตการหมุนจากเมาส์
     let animationFrameId: number;
     const animate = () => {
+      // วนลูปอัปเดตการลอยตัวของโมเดลและการเรนเดอร์ทุกเฟรม
       animationFrameId = requestAnimationFrame(animate);
 
       if (modelGroup) {
@@ -441,6 +451,7 @@ function Header() {
 
     // 8. ResizeObserver
     const resizeObserver = new ResizeObserver(() => {
+      // ปรับขนาดมุมมอง 3 มิติใหม่เมื่อขนาดกล่องบรรจุเปลี่ยนแปลง
       updateDimensions();
     });
     resizeObserver.observe(container);
@@ -448,6 +459,7 @@ function Header() {
 
     // 9. Cleanup
     return () => {
+      // ยกเลิกแอนิเมชันและคืนทรัพยากร WebGL เมื่อคอมโพเนนต์ถูกถอด
       resizeObserver.disconnect();
       cancelAnimationFrame(animationFrameId);
       controls.removeEventListener("start", handleControlStart);

@@ -42,12 +42,14 @@ export function RichTextEditor({
   describedBy,
   editorRef: externalRef,
 }: RichTextEditorProps) {
+  // กล่องแก้ไขข้อความแบบจัดรูปแบบได้ (ตัวหนา เอียง ขีดเส้นใต้ และรายการ)
   const internalRef = useRef<HTMLDivElement>(null);
   const editorRef = externalRef ?? internalRef;
   const [activeFormats, setActiveFormats] = useState<Record<string, boolean>>({});
   const [isEmpty, setIsEmpty] = useState(true);
 
   useEffect(() => {
+    // ล้างเนื้อหาในกล่องแก้ไขเมื่อค่า value ถูกรีเซ็ตเป็นค่าว่างจากภายนอก
     const el = editorRef.current;
     if (!el) return;
     if (value === "" && el.innerHTML !== "") {
@@ -58,6 +60,7 @@ export function RichTextEditor({
   }, [value, editorRef]);
 
   const syncActiveFormats = () => {
+    // อัปเดตสถานะปุ่มแถบเครื่องมือให้ตรงกับรูปแบบข้อความ ณ ตำแหน่งเคอร์เซอร์
     setActiveFormats({
       bold: document.queryCommandState("bold"),
       italic: document.queryCommandState("italic"),
@@ -68,6 +71,7 @@ export function RichTextEditor({
   };
 
   const handleInput = () => {
+    // จำกัดความยาวข้อความ ตรวจสอบค่าว่าง และส่งค่า HTML/ข้อความธรรมดากลับ
     const el = editorRef.current;
     if (!el) return;
     const plainText = el.innerText.replace(/\n$/, "");
@@ -81,6 +85,7 @@ export function RichTextEditor({
   };
 
   const applyCommand = (command: string) => {
+    // สั่งจัดรูปแบบข้อความด้วย execCommand แล้วอัปเดตค่าล่าสุด
     editorRef.current?.focus();
     document.execCommand(command, false);
     handleInput();
@@ -101,12 +106,14 @@ export function RichTextEditor({
         className="flex flex-wrap items-center gap-1 border-b border-slate-200/70 bg-white/80 px-2.5 py-1.5"
       >
         {TOOLBAR_ACTIONS.map(({ command, label, icon: Icon }) => {
+          // สร้างปุ่มแถบเครื่องมือจัดรูปแบบแต่ละคำสั่ง
           const isActive = Boolean(activeFormats[command]);
           return (
             <button
               key={command}
               type="button"
               onMouseDown={(event) => {
+                // ป้องกันการเสียโฟกัสจากกล่องข้อความแล้วสั่งจัดรูปแบบทันที
                 event.preventDefault();
                 applyCommand(command);
               }}
@@ -149,6 +156,7 @@ export function RichTextEditor({
           onKeyUp={syncActiveFormats}
           onMouseUp={syncActiveFormats}
           onKeyDown={(event) => {
+            // รองรับคีย์ลัด Ctrl+Enter หรือ Cmd+Enter เพื่อส่งฟอร์ม
             if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
               event.preventDefault();
               onSubmitShortcut?.();

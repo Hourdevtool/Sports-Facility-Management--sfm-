@@ -8,5 +8,6 @@ export const metadata: Metadata = {
 };
 
 export default function NotFound() {
+  // หน้าแสดงข้อผิดพลาด 404 เมื่อไม่พบเส้นทางที่ร้องขอ
   return <SFMError404Screen />;
 }

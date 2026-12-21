@@ -3,6 +3,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  // ตารางข้อมูลมาตรฐานพร้อมตัวครอบที่เลื่อนแนวนอนได้เมื่อหน้าจอแคบ
   return (
     <div
       data-slot="table-container"
@@ -21,6 +22,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+  // ส่วนหัวตาราง (thead) พร้อมพื้นหลังสีอ่อนและเส้นคั่นด้านล่าง
   return (
     <thead
       data-slot="table-header"
@@ -34,6 +36,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+  // ส่วนเนื้อหาหลักของตาราง (tbody) พร้อมเส้นคั่นระหว่างแถว
   return (
     <tbody
       data-slot="table-body"
@@ -47,6 +50,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
 }
 
 function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
+  // ส่วนท้ายตาราง (tfoot) สำหรับแสดงผลรวมหรือสรุปท้ายตาราง
   return (
     <tfoot
       data-slot="table-footer"
@@ -60,6 +64,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  // แถวข้อมูลในตารางพร้อมเอฟเฟกต์ไฮไลต์เมื่อชี้เมาส์หรือถูกเลือก
   return (
     <tr
       data-slot="table-row"
@@ -73,6 +78,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
 }
 
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+  // เซลล์หัวคอลัมน์ในส่วนหัวตาราง
   return (
     <th
       data-slot="table-head"
@@ -86,6 +92,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+  // เซลล์ข้อมูลมาตรฐานในแต่ละแถวของตาราง
   return (
     <td
       data-slot="table-cell"
@@ -102,6 +109,7 @@ function TableCaption({
   className,
   ...props
 }: React.ComponentProps<"caption">) {
+  // คำอธิบายใต้ตาราง (Table Caption)
   return (
     <caption
       data-slot="table-caption"

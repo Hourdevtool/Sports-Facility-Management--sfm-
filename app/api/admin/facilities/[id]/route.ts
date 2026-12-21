@@ -16,6 +16,7 @@ export async function PATCH(
   req: NextRequest,
   context: FacilityRouteContext
 ): Promise<NextResponse> {
+  // แก้ไขข้อมูลสนามกีฬาหรือเปลี่ยนสถานะเปิด-ปิดปรับปรุงตามรหัส (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedJson(req, {
       roles: ["admin"],
@@ -38,6 +39,7 @@ export async function DELETE(
   req: NextRequest,
   context: FacilityRouteContext
 ): Promise<NextResponse> {
+  // ลบสนามกีฬาตามรหัสที่ระบุ (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedRequest(req, {
       roles: ["admin"],

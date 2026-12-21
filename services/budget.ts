@@ -20,6 +20,7 @@ const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 // แปลงเวลาจาก ISO to UTC
 function parseIsoDateToUtcStart(dateStr: string): Date | null {
+    // แปลงข้อความวันที่ YYYY-MM-DD เป็น Date เวลาเริ่มต้นวันแบบ UTC
     if (!ISO_DATE_REGEX.test(dateStr)) return null;
     const parsed = new Date(`${dateStr}T00:00:00.000Z`);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
@@ -27,11 +28,13 @@ function parseIsoDateToUtcStart(dateStr: string): Date | null {
 
 
 function toIsoDateString(date: Date): string {
+    // แปลง Date เป็นข้อความวันที่รูปแบบ YYYY-MM-DD
     return date.toISOString().slice(0, 10);
 }
 
 // คืนวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD ตามเวลาประเทศไทย (Asia/Bangkok)
 function getTodayIsoBangkok(): string {
+    // ดึงวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD ตามเวลาประเทศไทย
     return new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Bangkok",
         year: "numeric",
@@ -42,6 +45,7 @@ function getTodayIsoBangkok(): string {
 
 // ตรวจว่าวันสิ้นสุดปีงบประมาณผ่านพ้นวันปัจจุบันไปแล้วหรือไม่
 function isPastEndDate(endDateIso: string): boolean {
+    // ตรวจสอบว่าวันสิ้นสุดเลยวันปัจจุบันแล้วหรือไม่
     return endDateIso < getTodayIsoBangkok();
 }
 
@@ -50,6 +54,7 @@ function isPastEndDate(endDateIso: string): boolean {
 function parseCreateFiscalYearInput(
     raw: unknown
 ): { ok: true; data: CreateFiscalYearInput } | { ok: false; message: string } {
+    // ตรวจสอบความถูกต้องของข้อมูลสำหรับสร้างปีงบประมาณใหม่
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
         return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
     }
@@ -90,6 +95,7 @@ function parseCreateFiscalYearInput(
 export async function listFiscalYears(): Promise<
   ServiceResult<{ fiscalYears: FiscalYearRecord[] }>
 > {
+  // ดึงรายการปีงบประมาณทั้งหมดพร้อมก้อนงบประมาณย่อยแต่ละรายการ
   const rows = await db
     .select({
       budget: tb_budgets,
@@ -145,6 +151,7 @@ export async function listFiscalYears(): Promise<
 export async function createFiscalYear(
     rawInput: unknown
 ): Promise<ServiceResult<{ fiscalYear: FiscalYearRecord }>> {
+    // สร้างปีงบประมาณใหม่และปิดปีอื่นอัตโนมัติหากปีใหม่เปิดใช้งาน
 
     const parsed = parseCreateFiscalYearInput(rawInput);
     if (!parsed.ok) {
@@ -178,6 +185,7 @@ export async function createFiscalYear(
     // ถ้าปีใหม่นี้เปิดใช้งาน (status = true) ให้ปิดปีงบประมาณอื่นทั้งหมดใน transaction เดียว
     // เพื่อให้มีปีที่เปิดใช้งาน (status = 1) ได้เพียง 1 รายการเท่านั้น
     const insertedId = await db.transaction(async (tx) => {
+        // ปิดปีงบที่เปิดอยู่เดิม (ถ้ามี) แล้วบันทึกปีงบประมาณใหม่
         if (isActive) {
             await tx
                 .update(tb_budgets)
@@ -215,6 +223,7 @@ export async function createFiscalYear(
 
 // แปลงและตรวจความถูกต้องของ budget_id จาก URL parameter
 function parseBudgetId(rawId: string): number | null {
+  // ตรวจสอบและแปลงรหัสปีงบประมาณหรือรหัสรายการให้เป็นจำนวนเต็มบวก
   if (!/^[1-9]\d*$/.test(rawId.trim())) return null;
   const parsed = Number.parseInt(rawId.trim(), 10);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
@@ -224,6 +233,7 @@ function parseBudgetId(rawId: string): number | null {
 function parseUpdateFiscalYearInput(
   raw: unknown
 ): { ok: true; data: UpdateFiscalYearInput } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลสำหรับแก้ไขปีงบประมาณ
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
   }
@@ -272,6 +282,7 @@ export async function updateFiscalYear(
   rawId: string,
   rawInput: unknown
 ): Promise<ServiceResult<{ fiscalYear: UpdatedFiscalYearDTO }>> {
+  // อัปเดตช่วงวันที่หรือสถานะเปิด-ปิดของปีงบประมาณ
   const budgetId = parseBudgetId(rawId);
   if (!budgetId) {
     return { ok: false, status: 400, message: "รหัสปีงบประมาณไม่ถูกต้อง" };
@@ -310,6 +321,7 @@ export async function updateFiscalYear(
 
   // อัปเดตปีนี้ และหากเปลี่ยนเป็นเปิดใช้งาน (status = true) ให้ปิดปีอื่นทั้งหมดใน transaction เดียว
   await db.transaction(async (tx) => {
+    // ปิดปีงบอื่นหากเปิดใช้งานปีนี้ แล้วอัปเดตข้อมูลปีงบประมาณ
     if (nextStatusBool) {
       await tx
         .update(tb_budgets)
@@ -344,6 +356,7 @@ export async function updateFiscalYear(
 function parseCreateBudgetTrancheInput(
   raw: unknown
 ): { ok: true; data: CreateBudgetTranchePayload } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลก้อนงบประมาณที่เพิ่มหรือแก้ไข
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
   }
@@ -399,6 +412,7 @@ export async function addBudgetTranche(
   rawInput: unknown,
   creatorUserId: string
 ): Promise<ServiceResult<{ tranche: BudgetTranche }>> {
+  // เพิ่มก้อนงบประมาณใหม่และอัปเดตยอดรวมกับยอดคงเหลือของปีงบประมาณ
   const budgetId = parseBudgetId(rawBudgetId);
   if (!budgetId) {
     return { ok: false, status: 400, message: "รหัสปีงบประมาณไม่ถูกต้อง" };
@@ -432,6 +446,7 @@ export async function addBudgetTranche(
 
   // บันทึกรายละเอียดงบและบวกยอดใน tb_budgets พร้อมกันใน transaction เดียว
   const insertedId = await db.transaction(async (tx) => {
+    // บันทึกรายการก้อนงบประมาณและบวกยอดรวมกับยอดคงเหลือพร้อมกัน
     const [inserted] = await tx.insert(tb_budgets_detail).values({
       budget_id: budgetId,
       create_by: creatorUserId,
@@ -480,6 +495,7 @@ export async function updateBudgetTranche(
   rawTrancheId: string,
   rawInput: unknown
 ): Promise<ServiceResult<{ tranche: BudgetTranche }>> {
+  // แก้ไขก้อนงบประมาณและปรับยอดรวมกับยอดคงเหลือตามส่วนต่าง
   const budgetId = parseBudgetId(rawBudgetId);
   const trancheId = parseBudgetId(rawTrancheId);
   if (!budgetId || !trancheId) {
@@ -548,6 +564,7 @@ export async function updateBudgetTranche(
   const earnDate = parseIsoDateToUtcStart(receivedDate)!;
 
   await db.transaction(async (tx) => {
+    // อัปเดตรายละเอียดก้อนงบและปรับยอดรวมกับยอดคงเหลือตามส่วนต่าง
     await tx
       .update(tb_budgets_detail)
       .set({
@@ -594,6 +611,7 @@ export async function deleteBudgetTranche(
   rawBudgetId: string,
   rawTrancheId: string
 ): Promise<ServiceResult<{ deletedId: string }>> {
+  // ลบก้อนงบประมาณและหักยอดรวมกับยอดคงเหลือออก
   const budgetId = parseBudgetId(rawBudgetId);
   const trancheId = parseBudgetId(rawTrancheId);
   if (!budgetId || !trancheId) {
@@ -648,6 +666,7 @@ export async function deleteBudgetTranche(
   }
 
   await db.transaction(async (tx) => {
+    // ลบรายการก้อนงบและหักยอดรวมกับยอดคงเหลือใน transaction เดียว
     await tx
       .delete(tb_budgets_detail)
       .where(

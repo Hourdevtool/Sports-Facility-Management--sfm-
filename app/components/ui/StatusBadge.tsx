@@ -59,6 +59,7 @@ export function StatusBadge({
   surface = "minimal",
   className,
 }: StatusBadgeProps) {
+  // แสดงป้ายสถานะพร้อมจุดสีและข้อความ รองรับรูปแบบ minimal และ pill
   const styles = VARIANT_STYLES[variant];
 
   return (

@@ -40,10 +40,12 @@ interface ApiErrorResponse {
 const PHONE_REGEX = /^0[0-9]{8,9}$/;
 
 function normalizePhone(value: string): string {
+  // ตัดช่องว่างและขีดกลางออกจากเบอร์โทรศัพท์
   return value.trim().replace(/[\s-]/g, "");
 }
 
 function isMeSuccessResponse(raw: unknown): raw is MeSuccessResponse {
+  // ตรวจสอบโครงสร้างข้อมูลผู้ใช้ที่ได้รับจาก /api/me
   if (typeof raw !== "object" || raw === null) return false;
   const record = raw as Record<string, unknown>;
   if (
@@ -66,6 +68,7 @@ function isMeSuccessResponse(raw: unknown): raw is MeSuccessResponse {
 }
 
 function extractErrorMessage(raw: unknown, fallback: string): string {
+  // ดึงข้อความแจ้งข้อผิดพลาดจากผลลัพธ์ API หรือใช้ข้อความสำรอง
   if (typeof raw === "object" && raw !== null) {
     const record = raw as ApiErrorResponse;
     if (
@@ -79,6 +82,7 @@ function extractErrorMessage(raw: unknown, fallback: string): string {
 }
 
 function validateProfileValues(values: ProfileFormValues): ProfileFormErrors {
+  // ตรวจสอบความถูกต้องของชื่อ-นามสกุลและเบอร์โทรศัพท์ก่อนบันทึก
   const errors: ProfileFormErrors = {};
   const trimmedName = values.fullName.trim();
   const normalizedPhone = normalizePhone(values.phoneNumber);
@@ -103,6 +107,7 @@ function validateProfileValues(values: ProfileFormValues): ProfileFormErrors {
 function validatePasswordValues(
   values: PasswordFormValues
 ): PasswordFormErrors {
+  // ตรวจสอบความถูกต้องของรหัสผ่านปัจจุบันและรหัสผ่านใหม่ก่อนบันทึก
   const errors: PasswordFormErrors = {};
 
   if (!values.currentPassword) {
@@ -129,6 +134,7 @@ function validatePasswordValues(
 }
 
 function ProfileSkeleton() {
+  // แสดงโครงร่างโหลดข้อมูล (Skeleton) ระหว่างดึงข้อมูลโปรไฟล์
   return (
     <div
       role="status"
@@ -181,6 +187,7 @@ function ProfileSkeleton() {
 }
 
 export function ProfileWorkspace() {
+  // พื้นที่จัดการโปรไฟล์หลักสำหรับโหลด แก้ไขข้อมูล เปลี่ยนรหัสผ่าน และออกจากระบบ
   const router = useRouter();
 
   const [loadState, setLoadState] = React.useState<LoadState>("loading");
@@ -215,15 +222,18 @@ export function ProfileWorkspace() {
     React.useState<number>(0);
 
   const handleRetryLoad = () => {
+    // สั่งโหลดข้อมูลโปรไฟล์ใหม่อีกครั้งเมื่อเกิดข้อผิดพลาด
     setLoadState("loading");
     setLoadError("");
     setReloadKey((prev) => prev + 1);
   };
 
   React.useEffect(() => {
+    // ดึงข้อมูลโปรไฟล์ผู้ใช้ปัจจุบันจาก /api/me เมื่อเปิดหน้าหรือโหลดใหม่
     const controller = new AbortController();
 
     const syncProfile = async () => {
+      // เรียก API ดึงข้อมูลผู้ใช้และอัปเดตสถานะหน้าจอ
       try {
         const response = await fetch("/api/me", {
           method: "GET",
@@ -271,6 +281,7 @@ export function ProfileWorkspace() {
     void syncProfile();
 
     return () => {
+      // ยกเลิกคำขอ API ที่ค้างอยู่เมื่อถอดคอมโพเนนต์
       controller.abort();
     };
   }, [router, reloadKey]);
@@ -288,8 +299,10 @@ export function ProfileWorkspace() {
   const hasUnsavedChanges = isProfileDirty || hasPasswordInput;
 
   React.useEffect(() => {
+    // แจ้งเตือนก่อนปิดหรือรีเฟรชหน้าเว็บหากมีการแก้ไขข้อมูลค้างไว้
     if (!hasUnsavedChanges) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      // ป้องกันการออกจากหน้าโดยไม่ตั้งใจเมื่อยังไม่ได้บันทึกข้อมูล
       event.preventDefault();
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
@@ -298,7 +311,9 @@ export function ProfileWorkspace() {
 
   const handleProfileFieldChange =
     (field: keyof ProfileFormValues) =>
+    // สร้าง handler สำหรับอัปเดตค่าข้อมูลส่วนตัวและล้าง error ของช่องนั้น
     (event: React.ChangeEvent<HTMLInputElement>) => {
+      // อัปเดตค่าช่องข้อมูลส่วนตัวและล้างข้อความแจ้งเตือนเดิม
       const nextValue = event.target.value;
       setProfileValues((prev) => ({ ...prev, [field]: nextValue }));
       if (profileErrors[field]) {
@@ -310,6 +325,7 @@ export function ProfileWorkspace() {
     };
 
   const handleResetProfile = () => {
+    // คืนค่าข้อมูลส่วนตัวกลับเป็นค่าล่าสุดจากเซิร์ฟเวอร์
     if (!user) return;
     setProfileValues({
       fullName: user.full_name,
@@ -321,6 +337,7 @@ export function ProfileWorkspace() {
   const handleProfileSubmit = async (
     event: React.FormEvent<HTMLFormElement>
   ) => {
+    // ตรวจสอบและส่งข้อมูลส่วนตัวที่แก้ไขไปบันทึกผ่าน PATCH /api/me
     event.preventDefault();
     if (!user || !user.status) return;
 
@@ -381,7 +398,9 @@ export function ProfileWorkspace() {
 
   const handlePasswordFieldChange =
     (field: keyof PasswordFormValues) =>
+    // สร้าง handler สำหรับอัปเดตค่าช่องรหัสผ่านและล้าง error ของช่องนั้น
     (event: React.ChangeEvent<HTMLInputElement>) => {
+      // อัปเดตค่าช่องรหัสผ่านและล้างข้อความแจ้งเตือนเดิม
       const nextValue = event.target.value;
       setPasswordValues((prev) => ({ ...prev, [field]: nextValue }));
       if (passwordErrors[field]) {
@@ -393,6 +412,7 @@ export function ProfileWorkspace() {
     };
 
   const handleResetPassword = () => {
+    // ล้างค่าฟอร์มเปลี่ยนรหัสผ่านทั้งหมดและรีเซ็ตสถานะการแสดงรหัส
     setPasswordValues({
       currentPassword: "",
       newPassword: "",
@@ -405,6 +425,7 @@ export function ProfileWorkspace() {
   const handlePasswordSubmit = async (
     event: React.FormEvent<HTMLFormElement>
   ) => {
+    // ตรวจสอบและส่งคำขอเปลี่ยนรหัสผ่านไปยัง PATCH /api/me/password
     event.preventDefault();
     if (!user || !user.status) return;
 
@@ -466,6 +487,7 @@ export function ProfileWorkspace() {
   };
 
   const handleRequestLogout = async () => {
+    // แสดงกล่องยืนยันและส่งคำขอออกจากระบบ
     if (isLoggingOut) return;
 
     await notify.confirm({
@@ -477,6 +499,7 @@ export function ProfileWorkspace() {
       cancelText: "ยกเลิก",
       tone: "destructive",
       onConfirm: async () => {
+        // เรียก API ออกจากระบบ ล้างสถานะ และพากลับหน้าหลัก
         setIsLoggingOut(true);
         try {
           await fetch("/api/auth/logout", { method: "POST" });

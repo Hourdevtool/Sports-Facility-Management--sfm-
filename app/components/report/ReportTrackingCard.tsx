@@ -36,6 +36,7 @@ interface ReportTrackingCardProps {
 }
 
 export function ReportTrackingCard({ items }: ReportTrackingCardProps) {
+  // การ์ดแสดงรายการติดตามสถานะเรื่องแจ้งปัญหาหรือคำอธิบายขั้นตอนเมื่อยังไม่มีรายการ
   return (
     <Card
       variant="default"

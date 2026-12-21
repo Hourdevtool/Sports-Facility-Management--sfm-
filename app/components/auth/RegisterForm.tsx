@@ -46,12 +46,14 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,50}$/;
 const PHONE_PATTERN = /^0[0-9]{8,9}$/;
 
 function normalizePhoneNumber(value: string): string {
+  // ตัดช่องว่างและขีดกลางออกจากเบอร์โทรศัพท์ให้เหลือเฉพาะตัวเลข
   return value.trim().replace(/[\s-]/g, "");
 }
 
 function validateRegisterValues(
   values: RegisterFormValues
 ): RegisterFormErrors {
+  // ตรวจสอบความถูกต้องของข้อมูลสมัครสมาชิกทั้งหมดก่อนส่งฟอร์ม
   const errors: RegisterFormErrors = {};
   const trimmedFullName = values.fullName.trim();
   const trimmedUsername = values.username.trim();
@@ -100,6 +102,7 @@ function validateRegisterValues(
 }
 
 export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
+  // ฟอร์มสมัครสมาชิกพร้อมตรวจสอบข้อมูลและส่งคำขอลงทะเบียน
   const router = useRouter();
   const fullNameId = React.useId();
   const usernameId = React.useId();
@@ -131,7 +134,9 @@ export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
 
   const handleFieldChange =
     <K extends Exclude<keyof RegisterFormValues, "acceptedTerms">>(field: K) =>
+    // อัปเดตค่าช่องข้อมูลที่แก้ไขและล้างข้อความแจ้งเตือนของช่องนั้น
     (event: React.ChangeEvent<HTMLInputElement>) => {
+      // บันทึกค่าที่พิมพ์ใหม่ลงใน state และเคลียร์ error เดิมของฟิลด์นี้
       const nextValue = event.target.value;
       setValues((prev) => ({ ...prev, [field]: nextValue }));
       if (errors[field]) {
@@ -143,6 +148,7 @@ export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
     };
 
   const handleTermsChange = (checked: boolean) => {
+    // อัปเดตสถานะการยอมรับเงื่อนไขการใช้งานและล้าง error ถ้ามี
     setValues((prev) => ({ ...prev, acceptedTerms: checked }));
     if (errors.acceptedTerms) {
       setErrors((prev) => ({
@@ -153,6 +159,7 @@ export function RegisterForm({ className, onSuccess }: RegisterFormProps) {
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    // ตรวจสอบข้อมูลและส่งคำขอสมัครสมาชิกไปยัง API
     event.preventDefault();
 
     const validationErrors = validateRegisterValues(values);

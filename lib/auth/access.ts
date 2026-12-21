@@ -26,16 +26,19 @@ export const PROTECTED_ROUTE_RULES: readonly RouteRule[] = [
 
 // ตรวจสอบ path แบบตรงตัวหรือเป็น subpath (กัน /admin แมตช์กับ /administrator)
 export function matchesPrefix(pathname: string, prefix: string): boolean {
+  // ตรวจว่า path ตรงกับ prefix หรือเป็น path ย่อยใต้ prefix นั้น
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
 // เช็กว่าเป็นหน้าสำหรับคนที่ยังไม่ล็อกอินหรือไม่
 export function isGuestOnlyPath(pathname: string): boolean {
+  // ตรวจว่าเป็นเส้นทางสำหรับผู้ที่ยังไม่เข้าสู่ระบบหรือไม่
   return GUEST_ONLY_PATHS.some((prefix) => matchesPrefix(pathname, prefix));
 }
 
 // เช็กว่าเป็นหน้ากลางที่ทุก role ที่ล็อกอินแล้วเข้าได้ (เช่น /profile)
 export function isSharedAuthenticatedPath(pathname: string): boolean {
+  // ตรวจว่าเป็นหน้ากลางที่ทุกบทบาทซึ่งล็อกอินแล้วเข้าถึงได้
   return SHARED_AUTHENTICATED_PATHS.some((prefix) =>
     matchesPrefix(pathname, prefix),
   );
@@ -43,6 +46,7 @@ export function isSharedAuthenticatedPath(pathname: string): boolean {
 
 // หา rule ของเส้นทางที่ต้องตรวจสิทธิ์
 export function findRouteRule(pathname: string): RouteRule | null {
+  // ค้นหากฎการเข้าถึงเส้นทางที่ตรงกับ pathname
   return (
     PROTECTED_ROUTE_RULES.find((rule) =>
       matchesPrefix(pathname, rule.prefix),
@@ -51,10 +55,12 @@ export function findRouteRule(pathname: string): RouteRule | null {
 }
 
 export function canAccessRoute(role: UserRole, rule: RouteRule): boolean {
+  // ตรวจว่าบทบาทผู้ใช้ได้รับอนุญาตในกฎเส้นทางนี้หรือไม่
   return rule.allowedRoles.includes(role);
 }
 
 export function getDefaultRouteByRole(role: UserRole): string {
+  // คืนค่าเส้นทางหน้าแรกเริ่มต้นตามบทบาทผู้ใช้
   return ROLE_HOME_PATHS[role];
 }
 
@@ -63,6 +69,7 @@ export function resolvePostLoginRedirect(
   role: UserRole,
   nextPath: unknown,
 ): string {
+  // ตรวจสอบและคำนวณปลายทางที่ปลอดภัยสำหรับพาผู้ใช้ไปหลังล็อกอิน
   const fallback = getDefaultRouteByRole(role);
   if (
     typeof nextPath !== "string" ||

@@ -37,6 +37,7 @@ const COMMITTEE_WORKSPACE_CONFIG: AccountWorkspaceConfig = {
 };
 
 async function CommitteeWorkspaceLoader() {
+  // ตรวจสอบสิทธิ์แอดมินและโหลดรายชื่อบัญชีคณะกรรมการทั้งหมด
   const session = await getServerSession();
   if (!session || session.role !== "admin") {
     redirect("/login");
@@ -54,6 +55,7 @@ async function CommitteeWorkspaceLoader() {
 }
 
 export default function AdminCommitteePage() {
+  // หน้าจัดการบัญชีคณะกรรมการสำหรับแอดมิน พร้อม Suspense ระหว่างโหลดข้อมูล
   return (
     <Suspense fallback={<AccountManagementWorkspaceSkeleton />}>
       <CommitteeWorkspaceLoader />
