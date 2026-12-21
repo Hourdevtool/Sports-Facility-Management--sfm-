@@ -11,12 +11,18 @@ import {
   Upload,
   Wrench,
   X,
-  Megaphone,
+  Trophy,
 } from "lucide-react";
 
 import { Button } from "@/app/components/ui/Button";
 import { RichTextEditor } from "@/app/components/ui/RichTextEditor";
 import { SlideOverSheet } from "@/app/components/ui/SlideOverSheet";
+import {
+  clearAnnouncementDraft,
+  formatDraftTime,
+  readAnnouncementDraft,
+  writeAnnouncementDraft,
+} from "@/lib/announcements/draft";
 import { uploadFormFile } from "@/lib/api-client";
 import { notify } from "@/lib/notify";
 import { extractPlainText, sanitizeRichTextHtml } from "@/lib/sanitize-html";
@@ -25,142 +31,13 @@ import { STARTER_TEMPLATES } from "./announcementTemplates";
 import type {
   AnnouncementItemDTO,
   AnnouncementStarterTemplate,
-  AnnouncementLocalDraft,
   UploadedAnnouncementFileDTO,
 } from "@/types/announcement";
 
-export const ANNOUNCEMENT_DRAFT_STORAGE_KEY =
-  "sfm:admin:announcement:draft:v1";
-
-const DRAFT_UPDATED_EVENT = "sfm:announcement-draft-updated";
 const MAX_PLAIN_TEXT_LENGTH = 3_000;
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const AUTOSAVE_DELAY_MS = 600;
-
-function notifyDraftUpdated(): void {
-  // แจ้งเตือนหน้าจออื่นหรือ hook ให้รู้ว่าฉบับร่างใน localStorage มีการเปลี่ยนแปลง
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(DRAFT_UPDATED_EVENT));
-}
-
-export function subscribeAnnouncementDraft(callback: () => void): () => void {
-  // สมัครรับฟังการเปลี่ยนแปลงฉบับร่างประกาศทั้งจากแท็บเดียวกันและแท็บอื่น
-  if (typeof window === "undefined") return () => {};
-  const handleStorage = (event: StorageEvent) => {
-    // อัปเดตเมื่อคีย์ฉบับร่างประกาศใน localStorage เปลี่ยนแปลง
-    if (event.key === null || event.key === ANNOUNCEMENT_DRAFT_STORAGE_KEY) {
-      callback();
-    }
-  };
-  window.addEventListener("storage", handleStorage);
-  window.addEventListener(DRAFT_UPDATED_EVENT, callback);
-  return () => {
-    // ยกเลิกการรับฟังเมื่อคอมโพเนนต์ถูกถอดออก
-    window.removeEventListener("storage", handleStorage);
-    window.removeEventListener(DRAFT_UPDATED_EVENT, callback);
-  };
-}
-
-export function readAnnouncementDraftRaw(): string | null {
-  // อ่านข้อมูลดิบของฉบับร่างประกาศจาก localStorage
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(ANNOUNCEMENT_DRAFT_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function parseAnnouncementDraftRaw(
-  raw: string | null
-): AnnouncementLocalDraft | null {
-  // แปลงและตรวจสอบความถูกต้องของข้อมูลฉบับร่างที่อ่านมาจาก localStorage
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return null;
-
-    const record = parsed as Record<string, unknown>;
-    const descriptionHtml =
-      typeof record.descriptionHtml === "string"
-        ? sanitizeRichTextHtml(record.descriptionHtml)
-        : "";
-    const savedAt =
-      typeof record.savedAt === "string"
-        ? record.savedAt
-        : new Date().toISOString();
-
-    const attachments: UploadedAnnouncementFileDTO[] = [];
-    if (Array.isArray(record.attachments)) {
-      for (const item of record.attachments) {
-        if (typeof item !== "object" || item === null) continue;
-        const f = item as Record<string, unknown>;
-        if (
-          typeof f.filePath === "string" &&
-          typeof f.fileName === "string" &&
-          (f.kind === "image" || f.kind === "pdf")
-        ) {
-          attachments.push({
-            filePath: f.filePath,
-            fileName: f.fileName,
-            kind: f.kind,
-          });
-        }
-      }
-    }
-
-    const plainText = extractPlainText(descriptionHtml);
-    if (plainText.length === 0 && attachments.length === 0) {
-      return null;
-    }
-
-    return { descriptionHtml, attachments, savedAt };
-  } catch {
-    return null;
-  }
-}
-
-export function readAnnouncementDraft(): AnnouncementLocalDraft | null {
-  // อ่านและแปลงฉบับร่างประกาศที่บันทึกไว้ในเครื่อง
-  return parseAnnouncementDraftRaw(readAnnouncementDraftRaw());
-}
-
-export function clearAnnouncementDraft(): void {
-  // ลบฉบับร่างประกาศออกจาก localStorage
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(ANNOUNCEMENT_DRAFT_STORAGE_KEY);
-    notifyDraftUpdated();
-  } catch {
-    // ignore storage quota / privacy mode errors
-  }
-}
-
-function writeAnnouncementDraft(draft: AnnouncementLocalDraft): boolean {
-  // บันทึกฉบับร่างประกาศลง localStorage
-  if (typeof window === "undefined") return false;
-  try {
-    window.localStorage.setItem(
-      ANNOUNCEMENT_DRAFT_STORAGE_KEY,
-      JSON.stringify(draft)
-    );
-    notifyDraftUpdated();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function formatDraftTime(iso: string): string {
-  // แปลงเวลาที่บันทึกฉบับร่างเป็นรูปแบบชั่วโมง:นาที
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("th-TH", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
 
 type AutosaveStatus = "idle" | "saving" | "saved";
 
@@ -232,7 +109,7 @@ const TEMPLATE_ICONS: Record<
   React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>
 > = {
   maintenance: Wrench,
-  activity: Megaphone,
+  activity: Trophy,
   schedule: CalendarClock,
 };
 

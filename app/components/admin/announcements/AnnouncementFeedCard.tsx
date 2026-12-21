@@ -79,6 +79,7 @@ export interface AnnouncementFeedCardProps {
     index: number
   ) => void;
   readonly isBusy?: boolean;
+  readonly isLatest?: boolean;
 }
 
 export function AnnouncementFeedCard({
@@ -87,6 +88,7 @@ export function AnnouncementFeedCard({
   onDelete,
   onOpenLightbox,
   isBusy = false,
+  isLatest = false,
 }: AnnouncementFeedCardProps) {
   // การ์ดแสดงประกาศประชาสัมพันธ์พร้อมแกลเลอรีรูปภาพและเอกสารแนบ PDF
   const [expanded, setExpanded] = React.useState<boolean>(false);
@@ -132,7 +134,10 @@ export function AnnouncementFeedCard({
   return (
     <article
       aria-busy={isBusy}
-      className={cn("overflow-hidden rounded-[20px] border border-slate-200/90 bg-white transition-colors duration-150 hover:border-slate-300/90", isBusy && "opacity-60")}
+      className={cn(
+        "group/card overflow-hidden rounded-[20px] border border-slate-200/90 bg-white transition-colors duration-150 hover:border-slate-300/90",
+        isBusy && "opacity-60"
+      )}
     >
       {/* Post Header — calm author metadata */}
       <header className="flex items-start justify-between gap-3 px-5 pt-4 pb-2.5 sm:px-6">
@@ -152,6 +157,11 @@ export function AnnouncementFeedCard({
               <span className="rounded-md bg-slate-100 px-2 py-0.5 font-secondary text-xs font-normal text-slate-600">
                 {authorSubtitle}
               </span>
+              {isLatest ? (
+                <span className="rounded-full border border-gold-300 bg-gold-100 px-2.5 py-0.5 font-secondary text-xs font-medium text-gold-900">
+                  ล่าสุด
+                </span>
+              ) : null}
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 font-secondary text-xs text-slate-500">
               <time dateTime={post.createdAt} suppressHydrationWarning>
@@ -167,29 +177,41 @@ export function AnnouncementFeedCard({
           </div>
         </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
             disabled={isBusy}
-            aria-label="ตัวเลือกเพิ่มเติมสำหรับประกาศนี้"
-            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 disabled:pointer-events-none disabled:cursor-not-allowed"
+            onClick={() => onEdit(post)}
+            aria-label="แก้ไขประกาศนี้"
+            className="hidden size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 opacity-0 transition-[opacity,background-color,color] duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 group-hover/card:opacity-100 group-focus-within/card:opacity-100 disabled:pointer-events-none disabled:cursor-not-allowed sm:inline-flex"
           >
-            <MoreHorizontal className="size-5" aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem onClick={() => onEdit(post)}>
-              <Pencil className="size-4" aria-hidden="true" />
-              <span>แก้ไขประกาศ</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => onDelete(post)}
+            <Pencil className="size-4" aria-hidden="true" />
+          </button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={isBusy}
+              aria-label="ตัวเลือกเพิ่มเติมสำหรับประกาศนี้"
+              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 disabled:pointer-events-none disabled:cursor-not-allowed"
             >
-              <Trash2 className="size-4" aria-hidden="true" />
-              <span>ลบประกาศ</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <MoreHorizontal className="size-5" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onClick={() => onEdit(post)}>
+                <Pencil className="size-4" aria-hidden="true" />
+                <span>แก้ไขประกาศ</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => onDelete(post)}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                <span>ลบประกาศ</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </header>
 
       {/* RichText Body — primary visual lead */}

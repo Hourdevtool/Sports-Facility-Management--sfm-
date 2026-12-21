@@ -54,7 +54,7 @@ Always use the `@/*` path alias (configured in `tsconfig.json` & `components.jso
 | `app/components/<feature>/` | Feature-scoped UI & interactive workspaces (`auth/`, `landing/`, `profile/`, etc.) | Server or Client (leaf) | `auth/AuthShowcasePanel.tsx`, `auth/LoginForm.tsx`, `profile/ProfileWorkspace.tsx` |
 | `services/<domain>.ts` | **Data Access Layer (DAL) & business logic**: input parsing, domain rate-limit, Drizzle queries, DTO mapping, `ServiceResult<T>` | **Server-only** | `services/auth.ts`, `services/user.ts` |
 | `db/drizzle.ts` & `db/schema/` | Drizzle MySQL client & schema tables (`tb_*` naming). Migrations generated to `drizzle/` via `drizzle.config.ts` | **Server-only** | `db/schema/users.ts`, `db/schema/facilities.ts` |
-| `lib/` | Cross-cutting utilities split cleanly by runtime (see Section 6) | Server-only / Shared / Client | `lib/http.ts`, `lib/rate-limit.ts`, `lib/auth/*`, `lib/utils.ts` |
+| `lib/` | Cross-cutting utilities split cleanly by runtime (see Section 6) | Server-only / Shared / Client | `lib/http.ts`, `lib/rate-limit.ts`, `lib/auth/*`, `lib/draft-storage.ts`, `lib/<domain>/*`, `lib/utils.ts` |
 | `types/` | Shared domain types, DTOs, `ServiceResult<T>`, and UI prop contracts (`types/ui/`) | Type-only | `types/auth.ts`, `types/ui/Card.ts` |
 | `public/` | Static files served from `/` (`asset/`, `authasset/`, `.glb`, `.gif`) | Static | `public/authasset/feild.svg` |
 
@@ -132,6 +132,7 @@ app/layout.tsx                      [Server] <html>, fonts, globals.css, default
 - **Feature Workspace Pattern**: For complex interactive pages (like `/profile`), create one orchestrator Client Component (`ProfileWorkspace.tsx`) that owns shared fetch/submit state and composes focused presentational/form sub-components (`ProfileIdentityHeader`, `ProfileDetailsForm`, `ProfilePasswordForm`) built from `@/app/components/ui/*`.
 - **Mix Server + Client Cleanly**: Keep static panels/headers (like `AuthShowcasePanel.tsx`) as Server Components and mount Client Components (`LoginForm.tsx`) beside them inside the Server `page.tsx` — never mark an entire page `"use client"` just because one form is interactive.
 - **Cross-Component Client State Sync**: Use lightweight custom events in `lib/auth/client-events.ts` (`notifyAuthChanged` / `AUTH_CHANGED_EVENT`) when client mutations (login/logout/profile update) must refresh global shell UI like `Navbar` alongside `router.refresh()`.
+- **Extract Reusable Client Logic into `lib/` (Never Mix Storage/Logic into UI Components)**: Anticipate reuse across future features and roles (`admin`, `staff`, `coach`, public forms). Any `localStorage`/`sessionStorage` persistence, autosave draft store, cross-tab event sync, formatter, sanitizer, or non-UI helper MUST be extracted upfront into `lib/` (generic core in `lib/*.ts` such as `lib/draft-storage.ts` + thin domain adapter in `lib/<domain>/*.ts`) rather than written inside `app/components/**/*.tsx`. Sibling UI components must never import non-UI helpers from another component file.
 
 ---
 
@@ -185,6 +186,7 @@ Every new API endpoint, service, and protected page MUST adhere to these codebas
 Before finishing any implementation task (after user permission to edit):
 - [ ] Consulted local Next.js 16 docs (`node_modules/next/dist/docs/`) for any Next.js API/caching/routing feature used.
 - [ ] Placed files in the exact layer (`app/`, `app/api/`, `app/components/`, `services/`, `lib/`, `db/schema/`, `types/`).
+- [ ] Extracted reusable non-UI logic (client `localStorage`/draft stores, cross-tab events, sanitizers, formatters) into `lib/` rather than mixing them into `app/components/**/*.tsx`.
 - [ ] Added `import "server-only";` to all server-only `services/` and `lib/` modules; kept `"use client"` pushed to interactive leaf components.
 - [ ] Zero `any` usage; DB types derived via `$inferSelect`, client responses mapped to explicit `*DTO`.
 - [ ] Route Handlers enforce `isTrustedOrigin`, `checkRateLimit`, `readJsonBody`, session/role verification, `jsonOk`/`jsonError`, and safe `try/catch`.
