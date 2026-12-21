@@ -168,6 +168,7 @@ export function FacilityManagementWorkspace({
       drawerMode.kind === "edit" ? drawerMode.facilityId : null;
     for (const item of facilities) {
       if (excludeId !== null && item.id === excludeId) continue;
+      if (!item.staffId) continue;
       const list = map.get(item.staffId);
       if (list) {
         list.push(item.name);
@@ -180,7 +181,10 @@ export function FacilityManagementWorkspace({
 
   const resolveStaffName = React.useCallback(
     (facility: FacilityItemDTO): string | null =>
-      facility.staffName ?? staffById.get(facility.staffId)?.fullName ?? null,
+      facility.staffName ??
+      (facility.staffId
+        ? staffById.get(facility.staffId)?.fullName ?? null
+        : null),
     [staffById]
   );
 

@@ -97,8 +97,8 @@ export function FacilityFormPanel({
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [isDraggingFile, setIsDraggingFile] = React.useState<boolean>(false);
 
-  const [staffId, setStaffId] = React.useState<string>(
-    editingFacility?.staffId ?? ""
+  const [staffId, setStaffId] = React.useState<string | null>(
+    editingFacility?.staffId ?? null
   );
   const [staffPickerOpen, setStaffPickerOpen] = React.useState<boolean>(false);
 
@@ -269,12 +269,13 @@ export function FacilityFormPanel({
       nextErrors.operatingHours = "เวลาปิดต้องอยู่หลังเวลาเปิด";
     }
 
-    if (!staffId) {
-      nextErrors.staffId = "กรุณาเลือกเจ้าหน้าที่ดูแลสนาม";
-    } else if (isSelectedStaffSuspended) {
+    if (isSelectedStaffSuspended) {
       nextErrors.staffId =
-        "เจ้าหน้าที่ที่เลือกถูกระงับสิทธิ์ กรุณาเปลี่ยนเป็นเจ้าหน้าที่ที่ใช้งานอยู่";
-    } else if ((assignedFacilitiesByStaffId.get(staffId)?.length ?? 0) > 0) {
+        "เจ้าหน้าที่ที่เลือกถูกระงับสิทธิ์ กรุณาเปลี่ยนเป็นเจ้าหน้าที่ที่ใช้งานอยู่หรือเว้นว่างไว้";
+    } else if (
+      staffId !== null &&
+      (assignedFacilitiesByStaffId.get(staffId)?.length ?? 0) > 0
+    ) {
       nextErrors.staffId =
         "เจ้าหน้าที่คนนี้ดูแลสนามอื่นอยู่แล้ว กรุณาเปลี่ยนเจ้าหน้าที่สนามเดิมให้ว่างก่อน";
     }
@@ -724,7 +725,8 @@ export function FacilityFormPanel({
       {/* เจ้าหน้าที่ดูแลสนาม */}
       <div className="space-y-2">
         <Label className="font-secondary text-xs font-medium text-slate-700">
-          เจ้าหน้าที่ดูแลสนาม <span className="text-destructive">*</span>
+          เจ้าหน้าที่ดูแลสนาม{" "}
+          <span className="font-normal text-slate-400">(เว้นว่างได้)</span>
         </Label>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -733,7 +735,7 @@ export function FacilityFormPanel({
               <span>{selectedStaff.fullName}</span>
               <button
                 type="button"
-                onClick={() => setStaffId("")}
+                onClick={() => setStaffId(null)}
                 aria-label={`นำ ${selectedStaff.fullName} ออกจากการดูแลสนาม`}
                 className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-brand-blue/70 transition-colors hover:bg-blue-200/60 hover:text-brand-blue"
               >

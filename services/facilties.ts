@@ -99,8 +99,13 @@ function parseUpsertFacilityInput(
   const name = typeof rawInput.name === "string" ? rawInput.name.trim() : "";
   const sportType =
     typeof rawInput.sportType === "string" ? rawInput.sportType.trim() : "";
+  const rawStaffId = rawInput.staffId;
   const staffId =
-    typeof rawInput.staffId === "string" ? rawInput.staffId.trim() : "";
+    rawStaffId === null || rawStaffId === undefined || rawStaffId === ""
+      ? null
+      : typeof rawStaffId === "string"
+        ? rawStaffId.trim() || null
+        : undefined;
   const openTime =
     typeof rawInput.openTime === "string" ? rawInput.openTime.trim() : "";
   const closeTime =
@@ -132,7 +137,12 @@ function parseUpsertFacilityInput(
   ) {
     return { ok: false, message: GENERIC_FACILITY_ERROR };
   }
-  if (!status || imageUrl === undefined || !staffId || staffId.length > 36) {
+  if (
+    !status ||
+    imageUrl === undefined ||
+    staffId === undefined ||
+    (staffId !== null && staffId.length > 36)
+  ) {
     return { ok: false, message: GENERIC_FACILITY_ERROR };
   }
 
@@ -169,7 +179,7 @@ function toFacilityOptionDTO(row: {
 
 function toFacilityItemDTO(row: {
   readonly facility_id: number;
-  readonly sfaff_id: string;
+  readonly sfaff_id: string | null;
   readonly facility_name: string;
   readonly sport_type: string;
   readonly max_player: number | null;
@@ -190,9 +200,14 @@ function toFacilityItemDTO(row: {
     closeTime: formatTimeHHMM(row.close_time),
     status: row.status ? "open" : "maintenance",
     imageUrl: row.facility_imgpath ?? null,
-    staffId: row.sfaff_id,
+    staffId: row.sfaff_id ?? null,
     staffName: row.staff_full_name ?? null,
-    staffStatus: row.staff_status === false ? "suspended" : "active",
+    staffStatus:
+      row.sfaff_id === null
+        ? null
+        : row.staff_status === false
+          ? "suspended"
+          : "active",
     updatedAt: row.update_at ? row.update_at.toISOString() : null,
   };
 }
@@ -273,21 +288,23 @@ export async function createFacility(
   }
 
   const input = parsed.data;
-  const staffValid = await verifyActiveStaff(input.staffId);
-  if (!staffValid) {
-    console.warn("[service/facilities][create] invalid_staff", {
-      staffId: input.staffId,
-    });
-    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
-  }
+  if (input.staffId !== null) {
+    const staffValid = await verifyActiveStaff(input.staffId);
+    if (!staffValid) {
+      console.warn("[service/facilities][create] invalid_staff", {
+        staffId: input.staffId,
+      });
+      return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+    }
 
-  const assignedConflict = await findOtherFacilityByStaff(input.staffId);
-  if (assignedConflict) {
-    return {
-      ok: false,
-      status: 409,
-      message: STAFF_ALREADY_ASSIGNED_ERROR,
-    };
+    const assignedConflict = await findOtherFacilityByStaff(input.staffId);
+    if (assignedConflict) {
+      return {
+        ok: false,
+        status: 409,
+        message: STAFF_ALREADY_ASSIGNED_ERROR,
+      };
+    }
   }
 
   const openDate = parseTimeToDate(input.openTime);
@@ -368,7 +385,7 @@ export async function updateFacility(
   }
 
   const input = parsed.data;
-  if (input.staffId !== existing.staffId) {
+  if (input.staffId !== null && input.staffId !== existing.staffId) {
     const staffValid = await verifyActiveStaff(input.staffId);
     if (!staffValid) {
       console.warn("[service/facilities][update] invalid_staff", {
@@ -476,20 +493,34 @@ export async function listFacilityOptions(): Promise<
   return { ok: true, data: rows.map(toFacilityOptionDTO) };
 }
 
-// มอบหมาย/เปลี่ยนเจ้าหน้าที่ผู้รับผิดชอบสนาม (body: { facilityId, staffId } หรือส่ง staffId มาจาก URL ก็ได้)
+// มอบหมาย/เปลี่ยน/ปลดเจ้าหน้าที่ผู้รับผิดชอบสนาม (1 สนาม : 1 เจ้าหน้าที่; facilityId = null เพื่อปลดให้ว่าง)
 export async function assignStaffToFacility(
   rawInput: unknown,
   overrideStaffId?: string,
-): Promise<ServiceResult<FacilityOptionDTO>> {
+): Promise<ServiceResult<FacilityOptionDTO | null>> {
   if (!isPlainObject(rawInput)) {
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
   }
 
-  const facilityId = parsePositiveIntId(rawInput.facilityId);
   const rawStaffId = overrideStaffId ?? rawInput.staffId;
   const staffId = typeof rawStaffId === "string" ? rawStaffId.trim() : "";
 
-  if (!facilityId || !staffId) {
+  if (!staffId) {
+    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+  }
+
+  // กรณีปลดผู้ดูแลสนามของเจ้าหน้าที่คนนี้ออกให้ว่าง (facilityId === null)
+  if (rawInput.facilityId === null) {
+    await db
+      .update(tb_facilties)
+      .set({ sfaff_id: null, update_at: new Date() })
+      .where(eq(tb_facilties.sfaff_id, staffId));
+
+    return { ok: true, data: null };
+  }
+
+  const facilityId = parsePositiveIntId(rawInput.facilityId);
+  if (!facilityId) {
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
   }
 
@@ -499,15 +530,6 @@ export async function assignStaffToFacility(
       staffId,
     });
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
-  }
-
-  const assignedConflict = await findOtherFacilityByStaff(staffId, facilityId);
-  if (assignedConflict) {
-    return {
-      ok: false,
-      status: 409,
-      message: STAFF_ALREADY_ASSIGNED_ERROR,
-    };
   }
 
   const [facility] = await db
@@ -523,10 +545,24 @@ export async function assignStaffToFacility(
     return { ok: false, status: 404, message: GENERIC_FACILITY_ERROR };
   }
 
-  await db
-    .update(tb_facilties)
-    .set({ sfaff_id: staffId, update_at: new Date() })
-    .where(eq(tb_facilties.facility_id, facilityId));
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    // เคลียร์สนามเดิมของเจ้าหน้าที่คนนี้ให้ว่างก่อน เพื่อรักษาเงื่อนไข 1 เจ้าหน้าที่ต่อ 1 สนาม
+    await tx
+      .update(tb_facilties)
+      .set({ sfaff_id: null, update_at: now })
+      .where(
+        and(
+          eq(tb_facilties.sfaff_id, staffId),
+          ne(tb_facilties.facility_id, facilityId)
+        )
+      );
+
+    await tx
+      .update(tb_facilties)
+      .set({ sfaff_id: staffId, update_at: now })
+      .where(eq(tb_facilties.facility_id, facilityId));
+  });
 
   return {
     ok: true,

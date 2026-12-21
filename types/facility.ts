@@ -22,9 +22,9 @@ export interface FacilityItemDTO {
   readonly closeTime: string;
   readonly status: FacilityStatus;
   readonly imageUrl: string | null;
-  readonly staffId: string;
+  readonly staffId: string | null;
   readonly staffName: string | null;
-  readonly staffStatus: "active" | "suspended";
+  readonly staffStatus: "active" | "suspended" | null;
   readonly updatedAt: string | null;
 }
 
@@ -37,7 +37,7 @@ export interface FacilityFormValues {
   readonly status: FacilityStatus;
   readonly imageUrl: string | null;
   readonly imageFile?: File | null;
-  readonly staffId: string;
+  readonly staffId: string | null;
 }
 
 export interface UpsertFacilityInput {
@@ -48,5 +48,5 @@ export interface UpsertFacilityInput {
   readonly closeTime: string;
   readonly status: FacilityStatus;
   readonly imageUrl: string | null;
-  readonly staffId: string;
+  readonly staffId: string | null;
 }

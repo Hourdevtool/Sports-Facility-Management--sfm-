@@ -1,0 +1,1 @@
+ALTER TABLE `tb_facilties` MODIFY COLUMN `sfaff_id` varchar(36);
