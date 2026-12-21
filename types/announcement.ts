@@ -47,3 +47,11 @@ export interface AnnouncementLocalDraft {
 }
 
 export type AnnouncementMediaFilter = "all" | "images" | "documents";
+
+export interface AnnouncementStarterTemplate {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly icon: "maintenance" | "activity" | "schedule";
+  readonly html: string;
+}

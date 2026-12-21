@@ -24,8 +24,14 @@ async function AnnouncementsLoader() {
 
   const result = await listAnnouncements();
   const initialAnnouncements = result.ok ? result.data : [];
+  const initialError = result.ok ? null : result.message;
 
-  return <AnnouncementWorkspace initialAnnouncements={initialAnnouncements} />;
+  return (
+    <AnnouncementWorkspace
+      initialAnnouncements={initialAnnouncements}
+      initialError={initialError}
+    />
+  );
 }
 
 export default function AdminAnnouncementsPage() {

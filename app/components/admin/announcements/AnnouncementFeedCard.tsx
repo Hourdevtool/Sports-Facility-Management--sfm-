@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FileText,
   Image as ImageIcon,
+  Loader2,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -25,34 +26,48 @@ import type {
   AnnouncementItemDTO,
 } from "@/types/announcement";
 
-const COLLAPSE_CHAR_THRESHOLD = 280;
-const COLLAPSE_LINE_THRESHOLD = 5;
+const ABSOLUTE_FORMATTER = new Intl.DateTimeFormat("th-TH", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Bangkok",
+});
 
-function formatAnnouncementTimestamp(isoString: string): string {
-  // แปลงเวลาสร้างประกาศเป็นข้อความแบบสัมพัทธ์หรือวันที่ภาษาไทย
+function subscribeMinuteTick(onChange: () => void): () => void {
+  const id = window.setInterval(onChange, 60_000);
+  return () => window.clearInterval(id);
+}
+
+function getMinuteSnapshot(): number {
+  return Math.floor(Date.now() / 60_000);
+}
+
+function getServerMinuteSnapshot(): number {
+  return 0;
+}
+
+function formatAnnouncementTimestamp(
+  isoString: string,
+  currentMinute: number
+): string {
+  // แปลงเวลาสร้างประกาศ: เรนเดอร์แรกเป็นวันที่แบบเต็ม แล้วค่อยอัปเกรดเป็นแบบสัมพัทธ์หลัง mount
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return "";
 
-  const nowMs = Date.now();
-  const diffSec = Math.floor((nowMs - date.getTime()) / 1000);
-
-  if (diffSec >= 0 && diffSec < 60) {
-    return "เมื่อสักครู่";
-  }
-  if (diffSec >= 60 && diffSec < 3600) {
-    return `${Math.floor(diffSec / 60)} นาทีที่แล้ว`;
-  }
-  if (diffSec >= 3600 && diffSec < 86_400) {
-    return `${Math.floor(diffSec / 3600)} ชั่วโมงที่แล้ว`;
+  if (currentMinute > 0) {
+    const diffSec = Math.floor((currentMinute * 60_000 - date.getTime()) / 1000);
+    if (diffSec >= -60 && diffSec < 60) return "เมื่อสักครู่";
+    if (diffSec >= 60 && diffSec < 3600) {
+      return `${Math.floor(diffSec / 60)} นาทีที่แล้ว`;
+    }
+    if (diffSec >= 3600 && diffSec < 86_400) {
+      return `${Math.floor(diffSec / 3600)} ชั่วโมงที่แล้ว`;
+    }
   }
 
-  return new Intl.DateTimeFormat("th-TH", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return ABSOLUTE_FORMATTER.format(date);
 }
 
 export interface AnnouncementFeedCardProps {
@@ -63,6 +78,7 @@ export interface AnnouncementFeedCardProps {
     images: readonly AnnouncementAttachmentDTO[],
     index: number
   ) => void;
+  readonly isBusy?: boolean;
 }
 
 export function AnnouncementFeedCard({
@@ -70,10 +86,18 @@ export function AnnouncementFeedCard({
   onEdit,
   onDelete,
   onOpenLightbox,
+  isBusy = false,
 }: AnnouncementFeedCardProps) {
   // การ์ดแสดงประกาศประชาสัมพันธ์พร้อมแกลเลอรีรูปภาพและเอกสารแนบ PDF
   const [expanded, setExpanded] = React.useState<boolean>(false);
+  const [isOverflowing, setIsOverflowing] = React.useState<boolean>(false);
   const bodyId = React.useId();
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const currentMinute = React.useSyncExternalStore(
+    subscribeMinuteTick,
+    getMinuteSnapshot,
+    getServerMinuteSnapshot
+  );
 
   const safeHtml = React.useMemo(
     () => sanitizeRichTextHtml(post.descriptionHtml),
@@ -90,16 +114,26 @@ export function AnnouncementFeedCard({
     [post.attachments]
   );
 
-  const isLongText =
-    post.plainText.length > COLLAPSE_CHAR_THRESHOLD ||
-    post.plainText.split("\n").length > COLLAPSE_LINE_THRESHOLD;
+  React.useEffect(() => {
+    // วัดเฉพาะตอนย่อ เพราะตอนขยายไม่มี line-clamp ให้เทียบ
+    const el = bodyRef.current;
+    if (!el || expanded || typeof ResizeObserver === "undefined") return;
+    const measure = () => setIsOverflowing(el.scrollHeight > el.clientHeight + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded, safeHtml]);
 
+  const showToggle = expanded || isOverflowing;
   const authorInitial = getThaiInitial(post.author.fullName);
   const authorSubtitle = post.author.committeePosition || "คณะกรรมการบริหาร";
-  const timestampLabel = formatAnnouncementTimestamp(post.createdAt);
+  const timestampLabel = formatAnnouncementTimestamp(post.createdAt, currentMinute);
 
   return (
-    <article className="overflow-hidden rounded-[20px] border border-slate-200/90 bg-white transition-colors duration-150 hover:border-slate-300/90">
+    <article
+      aria-busy={isBusy}
+      className={cn("overflow-hidden rounded-[20px] border border-slate-200/90 bg-white transition-colors duration-150 hover:border-slate-300/90", isBusy && "opacity-60")}
+    >
       {/* Post Header — calm author metadata */}
       <header className="flex items-start justify-between gap-3 px-5 pt-4 pb-2.5 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -119,19 +153,25 @@ export function AnnouncementFeedCard({
                 {authorSubtitle}
               </span>
             </div>
-            <time
-              dateTime={post.createdAt}
-              className="mt-0.5 block font-secondary text-xs text-slate-500"
-            >
-              {timestampLabel}
-            </time>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 font-secondary text-xs text-slate-500">
+              <time dateTime={post.createdAt} suppressHydrationWarning>
+                {timestampLabel}
+              </time>
+              {isBusy ? (
+                <span role="status" className="inline-flex items-center gap-1 text-slate-600">
+                  <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  กำลังลบ...
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
 
         <DropdownMenu>
           <DropdownMenuTrigger
+            disabled={isBusy}
             aria-label="ตัวเลือกเพิ่มเติมสำหรับประกาศนี้"
-            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 disabled:pointer-events-none disabled:cursor-not-allowed"
           >
             <MoreHorizontal className="size-5" aria-hidden="true" />
           </DropdownMenuTrigger>
@@ -157,13 +197,14 @@ export function AnnouncementFeedCard({
         <div className="px-5 pt-1 pb-4 sm:px-6">
           <div
             id={bodyId}
+            ref={bodyRef}
             className={cn(
               "max-w-[65ch] break-words font-secondary text-base leading-relaxed text-slate-900 [&_b]:font-semibold [&_b]:text-slate-950 [&_div+div]:mt-1.5 [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-2.5 [&_strong]:font-semibold [&_strong]:text-slate-950 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5",
-              !expanded && isLongText && "line-clamp-5"
+              !expanded && "line-clamp-5"
             )}
             dangerouslySetInnerHTML={{ __html: safeHtml }}
           />
-          {isLongText ? (
+          {showToggle ? (
             <button
               type="button"
               aria-expanded={expanded}
