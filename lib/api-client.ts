@@ -12,6 +12,7 @@ export async function requestJson<T>(
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   body?: unknown
 ): Promise<ApiEnvelope<T>> {
+  // ส่งคำขอ API แบบ JSON และคืนผลลัพธ์ในรูปแบบ ApiEnvelope
   try {
     const res = await fetch(url, {
       method,
@@ -37,6 +38,7 @@ export async function uploadFormFile<T>(
   file: File,
   fieldName = "file"
 ): Promise<ApiEnvelope<T>> {
+  // อัปโหลดไฟล์ผ่าน FormData ไปยัง API และคืนผลลัพธ์ในรูปแบบ ApiEnvelope
   try {
     const formData = new FormData();
     formData.append(fieldName, file);

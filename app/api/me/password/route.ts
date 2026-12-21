@@ -11,6 +11,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { changeUserPassword } from "@/services/user";
 
 export async function PATCH(req: NextRequest): Promise<NextResponse> {
+  // เปลี่ยนรหัสผ่านของผู้ใช้ที่กำลังเข้าสู่ระบบอยู่
   try {
     if (!isTrustedOrigin(req)) {
       return jsonError("คำขอไม่ได้มาจากแหล่งที่อนุญาต", 403);

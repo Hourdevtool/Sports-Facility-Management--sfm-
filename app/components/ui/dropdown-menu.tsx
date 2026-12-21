@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
+  // ตัวครอบหลักของเมนูแบบเลื่อนลง (Dropdown Menu)
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
@@ -14,6 +15,7 @@ function DropdownMenuTrigger({
   className,
   ...props
 }: MenuPrimitive.Trigger.Props) {
+  // ปุ่มหรือองค์ประกอบที่ใช้กดเปิดเมนูแบบเลื่อนลง
   return (
     <MenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
@@ -32,6 +34,7 @@ function DropdownMenuContent({
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, "sideOffset" | "align" | "side">) {
+  // กล่องเนื้อหาของเมนูแบบเลื่อนลงที่แสดงผ่าน Portal พร้อมแอนิเมชันเปิดปิด
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
@@ -59,6 +62,7 @@ function DropdownMenuLabel({
   className,
   ...props
 }: React.ComponentProps<"div">) {
+  // ข้อความหัวข้อกลุ่มภายในเมนูแบบเลื่อนลง
   return (
     <div
       data-slot="dropdown-menu-label"
@@ -75,6 +79,7 @@ function DropdownMenuSeparator({
   className,
   ...props
 }: MenuPrimitive.Separator.Props) {
+  // เส้นคั่นแบ่งหมวดหมู่รายการภายในเมนู
   return (
     <MenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
@@ -91,6 +96,7 @@ function DropdownMenuItem({
 }: MenuPrimitive.Item.Props & {
   readonly variant?: "default" | "destructive";
 }) {
+  // รายการคำสั่งแต่ละบรรทัดในเมนู รองรับโหมดปกติและโหมดลบ/อันตราย
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
@@ -112,6 +118,7 @@ function DropdownMenuCheckboxItem({
   checked,
   ...props
 }: MenuPrimitive.CheckboxItem.Props) {
+  // รายการเมนูแบบเลือกเปิด/ปิดได้พร้อมเครื่องหมายติ๊กถูก
   return (
     <MenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"

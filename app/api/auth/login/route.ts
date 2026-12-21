@@ -12,6 +12,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { loginUser } from "@/services/auth";
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // ตรวจสอบข้อมูลเข้าสู่ระบบ สร้าง session cookie และคืนค่าเส้นทางหลังล็อกอิน
   try {
     if (!isTrustedOrigin(req)) {
       return jsonError("คำขอไม่ได้มาจากแหล่งที่อนุญาต", 403);

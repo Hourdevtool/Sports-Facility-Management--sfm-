@@ -29,12 +29,14 @@ interface DateParts {
 }
 
 function getDaysInMonth(ceYear: number, month: number): number {
+  // คำนวณจำนวนวันสูงสุดในเดือนและปี ค.ศ. ที่ระบุ
   if (!month) return 31;
   const safeYear = ceYear || 2024;
   return new Date(safeYear, month, 0).getDate();
 }
 
 function parseIsoParts(value: string): DateParts {
+  // แยกสตริงวันที่ ISO (YYYY-MM-DD) ออกเป็นวัน เดือน และปี พ.ศ.
   if (!value) {
     return { day: "", month: "", beYear: "" };
   }
@@ -59,6 +61,7 @@ function parseIsoParts(value: string): DateParts {
 }
 
 function padTwo(n: number): string {
+  // เติมเลข 0 นำหน้าให้ตัวเลขมี 2 หลักเสมอ
   return String(n).padStart(2, "0");
 }
 
@@ -83,6 +86,7 @@ export function ThaiDateInput({
   ariaLabelPrefix = "วันที่",
   className,
 }: ThaiDateInputProps) {
+  // ช่องเลือกวันที่แบบแยก วัน / เดือนภาษาไทย / ปี พ.ศ. แล้วแปลงเป็นค่า ISO ส่งกลับ
   const [draft, setDraft] = React.useState<DateParts>({
     day: "",
     month: "",
@@ -103,6 +107,7 @@ export function ThaiDateInput({
     currentSelectedBe
   );
   React.useEffect(() => {
+    // ขยายขอบเขตปี พ.ศ. สูงสุดเมื่อพบค่าปีที่เลือกเกินช่วงเดิม
     if (
       currentSelectedBe &&
       Number.isFinite(currentSelectedBe) &&
@@ -114,6 +119,7 @@ export function ThaiDateInput({
 
   // คำนวณช่วงปี พ.ศ. แบบ dynamic (ไม่ hardcode ปีสิ้นสุด)
   const yearOptions = React.useMemo(() => {
+    // สร้างรายการตัวเลือกปี พ.ศ. ตามช่วงปีที่คำนวณได้
     const anchor =
       currentSelectedBe && expandedMaxBe
         ? Math.max(currentSelectedBe, expandedMaxBe)
@@ -122,6 +128,7 @@ export function ThaiDateInput({
   }, [currentSelectedBe, expandedMaxBe]);
 
   const handlePartChange = (field: keyof DateParts, nextVal: string) => {
+    // อัปเดตส่วนประกอบของวันที่ และส่งค่า ISO กลับเมื่อเลือกครบทั้งวัน เดือน ปี
     const next: DateParts = { ...parts, [field]: nextVal };
 
     if (!next.day || !next.month || !next.beYear) {
@@ -169,11 +176,13 @@ export function ThaiDateInput({
           aria-label={`${ariaLabelPrefix} - วัน`}
           disabled={disabled}
           value={parts.day}
+          // อัปเดตค่าวันที่เมื่อผู้ใช้เลือกวันใหม่
           onChange={(event) => handlePartChange("day", event.target.value)}
           className={cn(selectClassName, !parts.day && "text-slate-400")}
         >
           <option value="">วัน</option>
           {Array.from({ length: maxDays }, (_, idx) => idx + 1).map((d) => (
+            // สร้างตัวเลือกวันที่แต่ละวันตามจำนวนวันสูงสุดของเดือน
             <option key={d} value={String(d)}>
               {d}
             </option>
@@ -191,11 +200,13 @@ export function ThaiDateInput({
           aria-label={`${ariaLabelPrefix} - เดือน`}
           disabled={disabled}
           value={parts.month}
+          // อัปเดตค่าเดือนเมื่อผู้ใช้เลือกเดือนใหม่
           onChange={(event) => handlePartChange("month", event.target.value)}
           className={cn(selectClassName, !parts.month && "text-slate-400")}
         >
           <option value="">เดือน</option>
           {THAI_MONTHS.map((m) => (
+            // สร้างตัวเลือกเดือนภาษาไทยทั้ง 12 เดือน
             <option key={m.value} value={String(m.value)}>
               {m.label}
             </option>
@@ -213,11 +224,13 @@ export function ThaiDateInput({
           aria-label={`${ariaLabelPrefix} - ปี พ.ศ.`}
           disabled={disabled}
           value={parts.beYear}
+          // อัปเดตค่าปี พ.ศ. เมื่อผู้ใช้เลือกปีใหม่
           onChange={(event) => handlePartChange("beYear", event.target.value)}
           className={cn(selectClassName, !parts.beYear && "text-slate-400")}
         >
           <option value="">พ.ศ.</option>
           {yearOptions.map((y) => (
+            // สร้างตัวเลือกปี พ.ศ. จากช่วงที่คำนวณไว้
             <option key={y} value={String(y)}>
               {y}
             </option>

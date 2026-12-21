@@ -4,6 +4,7 @@ import { importAccountsBatchByRole, parseManagedRole } from "@/services/account"
 
 // นำเข้าบัญชี CSV ตาม role (หั่นนำเข้าเบื้องหลังทีละ 150 รายการใน Transaction) — เฉพาะ admin
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // นำเข้าบัญชีผู้ใช้แบบกลุ่มจากไฟล์ CSV ตาม role (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedJson(req, {
       roles: ["admin"],

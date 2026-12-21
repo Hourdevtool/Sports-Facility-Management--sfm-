@@ -13,12 +13,14 @@ import type {
 const PHONE_REGEX = /^0[0-9]{8,9}$/;
 
 function normalizePhoneNumber(value: string): string {
+  // ตัดช่องว่างและขีดออกจากเบอร์โทรศัพท์
   return value.trim().replace(/[\s-]/g, "");
 }
 
 function parseUpdateProfileInput(
   raw: unknown
 ): { ok: true; data: UpdateProfileInput } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลสำหรับแก้ไขโปรไฟล์
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
   }
@@ -51,6 +53,7 @@ function parseUpdateProfileInput(
 function parseChangePasswordInput(
   raw: unknown
 ): { ok: true; data: ChangePasswordInput } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลสำหรับเปลี่ยนรหัสผ่าน
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
   }
@@ -88,6 +91,7 @@ function parseChangePasswordInput(
 export async function getUserProfileById(
   userId: string
 ): Promise<ServiceResult<{ user: UserProfileDTO }>> {
+  // ดึงข้อมูลโปรไฟล์ผู้ใช้งานตาม user_id พร้อมตรวจสถานะบัญชี
   const [user] = await db
     .select({
       user_id: tb_users.user_id,
@@ -138,6 +142,7 @@ export async function updateUserProfile(
   userId: string,
   rawInput: unknown
 ): Promise<ServiceResult<{ user: UserProfileDTO }>> {
+  // อัปเดตชื่อ-นามสกุลและเบอร์โทรศัพท์ของผู้ใช้งานโดยตรวจเบอร์ซ้ำก่อน
   const parsed = parseUpdateProfileInput(rawInput);
   if (!parsed.ok) {
     return { ok: false, status: 400, message: parsed.message };
@@ -179,6 +184,7 @@ export async function changeUserPassword(
   userId: string,
   rawInput: unknown
 ): Promise<ServiceResult<{ updated: true }>> {
+  // ตรวจสอบรหัสผ่านเดิมและบันทึกการเปลี่ยนรหัสผ่านใหม่
   const parsed = parseChangePasswordInput(rawInput);
   if (!parsed.ok) {
     return { ok: false, status: 400, message: parsed.message };

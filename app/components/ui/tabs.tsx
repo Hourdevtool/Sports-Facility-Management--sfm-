@@ -6,6 +6,7 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cn } from "@/lib/utils";
 
 function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
+  // ตัวครอบหลักของระบบแท็บสลับหน้าเนื้อหา
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
@@ -16,6 +17,7 @@ function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
 }
 
 function TabsList({ className, ...props }: TabsPrimitive.List.Props) {
+  // แถบรายการปุ่มแท็บแนวนอน
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
@@ -29,6 +31,7 @@ function TabsList({ className, ...props }: TabsPrimitive.List.Props) {
 }
 
 function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
+  // ปุ่มแท็บแต่ละหัวข้อสำหรับกดสลับเนื้อหา
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
@@ -42,6 +45,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
 }
 
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
+  // พื้นที่แสดงเนื้อหาของแท็บที่ถูกเลือกในขณะนั้น
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"

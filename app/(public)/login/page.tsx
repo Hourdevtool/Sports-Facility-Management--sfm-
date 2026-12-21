@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default function LoginPage() {
+  // หน้าเข้าสู่ระบบ แสดงฝั่งแนะนำระบบคู่กับฟอร์มล็อกอิน
   return (
     <main className="flex min-h-dvh w-full flex-col bg-brand-blue lg:flex-row lg:bg-white">
       <AuthShowcasePanel />

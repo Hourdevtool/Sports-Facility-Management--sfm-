@@ -11,6 +11,7 @@ import {
 import { getUserProfileById } from "@/services/user";
 
 function ProtectedLayoutFallback() {
+  // แสดงโครงร่างระหว่างรอโหลดข้อมูลผู้ใช้ใน layout ของหน้าพื้นที่ทำงาน
   return (
     <div
       role="status"
@@ -31,6 +32,7 @@ function ProtectedLayoutFallback() {
 async function AuthenticatedDashboardShell({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  // ตรวจสอบ session และดึงข้อมูลโปรไฟล์ผู้ใช้มาแสดงใน DashboardShell
   const session = await getServerSession();
   if (!session) {
     notFound();
@@ -65,6 +67,7 @@ async function AuthenticatedDashboardShell({
 export default function ProtectedLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  // Layout หลักสำหรับหน้าที่ต้องเข้าสู่ระบบ พร้อม Suspense ระหว่างตรวจสอบสิทธิ์
   return (
     <Suspense fallback={<ProtectedLayoutFallback />}>
       <AuthenticatedDashboardShell>{children}</AuthenticatedDashboardShell>

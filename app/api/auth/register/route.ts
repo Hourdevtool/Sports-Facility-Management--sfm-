@@ -11,6 +11,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { registerUser } from "@/services/auth";
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // ลงทะเบียนบัญชีผู้ใช้ใหม่และตั้งค่า session cookie ทันที
   try {
     if (!isTrustedOrigin(req)) {
       return jsonError("คำขอไม่ได้มาจากแหล่งที่อนุญาต", 403);

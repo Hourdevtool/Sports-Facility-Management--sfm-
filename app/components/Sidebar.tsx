@@ -85,6 +85,7 @@ export function Sidebar({
   onCloseMobile,
   className,
 }: SidebarProps) {
+  // แถบนำทางด้านข้างสำหรับผู้ใช้งานแต่ละบทบาทพร้อมปุ่มย่อ/ขยายและออกจากระบบ
   const pathname = usePathname();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = React.useState<boolean>(false);
@@ -95,6 +96,7 @@ export function Sidebar({
   const avatarInitial = getThaiInitial(user.fullName);
 
   const handleLogout = async () => {
+    // ส่งคำขอออกจากระบบ แจ้งอัปเดตสถานะ และพาไปยังหน้าเข้าสู่ระบบ
     if (isLoggingOut) return;
     setIsLoggingOut(true);
 

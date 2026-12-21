@@ -31,6 +31,7 @@ const STEPS: StepItem[] = [
 ];
 
 export default function HowItWorks() {
+  // แสดงขั้นตอนการใช้งานระบบจองสนาม 3 ขั้นตอนและลิงก์ไปหน้าจอง
   return (
     <section
       id="how-it-works"

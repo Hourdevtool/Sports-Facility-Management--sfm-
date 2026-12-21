@@ -11,6 +11,7 @@ export async function POST(
   req: NextRequest,
   context: BudgetTrancheRouteContext
 ): Promise<NextResponse> {
+  // เพิ่มก้อนงบประมาณใหม่ในปีงบประมาณที่ระบุ (เฉพาะผู้ดูแลระบบ)
   try {
     // ตรวจ Origin (กัน CSRF) + Rate Limit + สิทธิ์ admin + แปลง JSON body
     const guard = await guardProtectedJson(req, {

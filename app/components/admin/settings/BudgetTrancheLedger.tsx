@@ -31,15 +31,18 @@ export function BudgetTrancheLedger({
   onEditTranche,
   onDeleteTranche,
 }: BudgetTrancheLedgerProps) {
+  // ตารางแสดงรายการที่มาของงบประมาณแต่ละงวด พร้อมค้นหาและแบ่งแสดงผล
   const [searchQuery, setSearchQuery] = React.useState<string>("");
   const [visibleCount, setVisibleCount] =
     React.useState<number>(INITIAL_VISIBLE_ROWS);
 
   React.useEffect(() => {
+    // รีเซ็ตจำนวนแถวที่แสดงกลับเป็นค่าเริ่มต้นเมื่อเปลี่ยนปีหรือคำค้นหา
     setVisibleCount(INITIAL_VISIBLE_ROWS);
   }, [fiscalYear, searchQuery]);
 
   const trancheOrderMap = React.useMemo(() => {
+    // จัดทำแผนที่ลำดับงวดของก้อนงบประมาณแต่ละรายการ
     const map = new Map<string, number>();
     tranches.forEach((item, index) => {
       map.set(item.id, index + 1);
@@ -48,6 +51,7 @@ export function BudgetTrancheLedger({
   }, [tranches]);
 
   const filteredTranches = React.useMemo(() => {
+    // กรองรายการก้อนงบประมาณตามแหล่งที่มา รายละเอียด หรือผู้บันทึก
     const query = searchQuery.trim().toLowerCase();
     if (!query) return tranches;
     return tranches.filter(
@@ -75,6 +79,7 @@ export function BudgetTrancheLedger({
     tranche: BudgetTranche,
     orderNumber: number
   ) => {
+    // ถามยืนยันก่อนลบรายการก้อนงบประมาณที่เลือก
     const confirmed = await notify.confirm({
       title: `ยืนยันการลบก้อนงบที่ ${orderNumber}?`,
       description: `${tranche.source} จำนวน ${formatBaht(tranche.amount)} (${formatThaiShortDate(tranche.receivedDate)}) จะถูกลบออกจากปีงบประมาณ ${fiscalYear ?? ""}`,
@@ -363,6 +368,7 @@ export function BudgetTrancheLedger({
 
 // Skeleton ของตารางรายการก้อนงบประมาณ (ใช้ซ้ำร่วมกับ Workspace Skeleton ได้เลย)
 export function BudgetTrancheLedgerSkeleton({ rows = 4 }: { rows?: number }) {
+  // แสดงโครงร่างระหว่างรอโหลดตารางรายการก้อนงบประมาณ
   return (
     <section className="flex flex-1 flex-col" aria-hidden="true">
       <div className="flex items-center justify-between gap-3 px-6 pt-6 pb-4 sm:px-8">

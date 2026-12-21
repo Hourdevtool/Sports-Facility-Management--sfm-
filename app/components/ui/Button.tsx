@@ -53,6 +53,7 @@ function Button({
   size = "default",
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  // แสดงปุ่มกดมาตรฐานของระบบพร้อมรองรับธีมและขนาดต่าง ๆ
   return (
     <ButtonPrimitive
       data-slot="button"

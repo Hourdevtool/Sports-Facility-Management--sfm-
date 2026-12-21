@@ -4,6 +4,7 @@ import { Input as InputPrimitive } from "@base-ui/react/input";
 import { cn } from "@/lib/utils";
 
 function Input({ className, type, ...props }: InputPrimitive.Props) {
+  // ช่องกรอกข้อความมาตรฐานของระบบพร้อมสไตล์โฟกัสและสถานะผิดพลาด
   return (
     <InputPrimitive
       type={type}

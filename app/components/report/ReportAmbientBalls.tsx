@@ -5,13 +5,17 @@ import gsap from "gsap";
 import Image from "next/image";
 
 export function ReportAmbientBalls() {
+  // แสดงภาพลูกกีฬาตกแต่งพื้นหลังพร้อมแอนิเมชันลอยตัวสำหรับหน้าแจ้งปัญหา
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // ตั้งค่าแอนิเมชันเปิดตัวและลอยตัวของลูกกีฬาเมื่อไม่ปิดการเคลื่อนไหว
     const mm = gsap.matchMedia();
 
     mm.add("(prefers-reduced-motion: no-preference)", () => {
+      // สร้าง GSAP context สำหรับแอนิเมชันลูกกีฬาทั้งสามลูก
       const ctx = gsap.context(() => {
+        // กำหนดแอนิเมชันเข้าฉากและลอยขึ้นลงต่อเนื่องของลูกกีฬา
         gsap.fromTo(
           ".report-ball-entrance",
           { scale: 0.85, opacity: 0, y: 18 },

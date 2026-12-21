@@ -9,9 +9,11 @@ import {
 } from "@/app/components/report/ReportFormCard";
 
 export function ReportWorkspace() {
+  // พื้นที่หลักของหน้าแจ้งปัญหาและแสดงแถบแจ้งเตือนเมื่อส่งเรื่องสำเร็จ
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
 
   const handleReportSubmit = (payload: ReportFormSubmitPayload) => {
+    // รับข้อมูลการแจ้งปัญหาจากฟอร์มและแสดงข้อความยืนยันการส่งเรื่อง
     void payload;
     setSubmittedNotice("ส่งเรื่องแจ้งปัญหาเรียบร้อยแล้ว ทีมงานจะเข้าตรวจสอบโดยเร็วที่สุด");
   };

@@ -37,6 +37,7 @@ const STAFF_WORKSPACE_CONFIG: AccountWorkspaceConfig = {
 };
 
 async function StaffWorkspaceLoader() {
+  // ตรวจสอบสิทธิ์แอดมิน แล้วโหลดรายชื่อเจ้าหน้าที่และตัวเลือกสนามกีฬาพร้อมกัน
   const session = await getServerSession();
   if (!session || session.role !== "admin") {
     redirect("/login");
@@ -58,6 +59,7 @@ async function StaffWorkspaceLoader() {
 }
 
 export default function AdminStaffPage() {
+  // หน้าจัดการบัญชีเจ้าหน้าที่สำหรับแอดมิน พร้อม Suspense ระหว่างโหลดข้อมูล
   return (
     <Suspense fallback={<AccountManagementWorkspaceSkeleton />}>
       <StaffWorkspaceLoader />

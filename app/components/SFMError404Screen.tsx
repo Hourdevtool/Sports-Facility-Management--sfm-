@@ -13,6 +13,7 @@ interface PitchBlueprintProps {
 }
 
 function PitchBlueprint({ className }: PitchBlueprintProps) {
+  // วาดเส้นกรอบสนามกีฬาเป็นพื้นหลังของหน้าข้อผิดพลาด 404
   return (
     <div
       className={cn(
@@ -172,10 +173,12 @@ function PitchBlueprint({ className }: PitchBlueprintProps) {
 }
 
 export function SFMError404Screen() {
+  // หน้าจอแจ้งไม่พบหน้า (404) พร้อมเอฟเฟกต์สปอตไลต์ตามเคอร์เซอร์และปุ่มย้อนกลับ
   const router = useRouter();
   const containerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    // ติดตามตำแหน่งเคอร์เซอร์เพื่อสร้างเอฟเฟกต์สปอตไลต์และการเอียงภาพอย่างนุ่มนวล
     const el = containerRef.current;
     if (!el) return;
 
@@ -196,6 +199,7 @@ export function SFMError404Screen() {
     let rafId: number | null = null;
 
     const applyVars = () => {
+      // อัปเดตตัวแปร CSS สำหรับตำแหน่งสปอตไลต์และค่าความเอียง
       el.style.setProperty("--spot-x", `${currentX.toFixed(1)}px`);
       el.style.setProperty("--spot-y", `${currentY.toFixed(1)}px`);
 
@@ -206,6 +210,7 @@ export function SFMError404Screen() {
     };
 
     const tick = () => {
+      // ไล่ค่าตำแหน่งสปอตไลต์แบบนุ่มนวลในแต่ละเฟรม
       const dx = targetX - currentX;
       const dy = targetY - currentY;
 
@@ -224,24 +229,28 @@ export function SFMError404Screen() {
     };
 
     const startLoop = () => {
+      // เริ่มลูปแอนิเมชันสปอตไลต์หากยังไม่ได้ทำงานอยู่
       if (rafId === null) {
         rafId = window.requestAnimationFrame(tick);
       }
     };
 
     const handlePointerMove = (event: PointerEvent) => {
+      // อัปเดตเป้าหมายตำแหน่งสปอตไลต์ตามตำแหน่งเมาส์
       targetX = event.clientX - rect.left;
       targetY = event.clientY - rect.top;
       startLoop();
     };
 
     const handlePointerLeave = () => {
+      // คืนตำแหน่งสปอตไลต์กลับสู่กึ่งกลางเมื่อเมาส์ออกจากหน้าจอ
       targetX = rect.width * 0.5;
       targetY = rect.height * 0.44;
       startLoop();
     };
 
     const handleResize = () => {
+      // คำนวณขนาดพื้นที่หน้าจอใหม่เมื่อปรับขนาดหน้าต่าง
       rect = el.getBoundingClientRect();
     };
 
@@ -251,6 +260,7 @@ export function SFMError404Screen() {
     window.addEventListener("resize", handleResize, { passive: true });
 
     return () => {
+      // ยกเลิกแอนิเมชันและลบตัวฟังเหตุการณ์เมาส์และหน้าต่าง
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       el.removeEventListener("pointermove", handlePointerMove);
       el.removeEventListener("pointerleave", handlePointerLeave);
@@ -259,6 +269,7 @@ export function SFMError404Screen() {
   }, []);
 
   const handleGoBack = () => {
+    // ย้อนกลับไปหน้าก่อนหน้าหรือกลับหน้าหลักหากไม่มีประวัติการเข้าชม
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
       return;

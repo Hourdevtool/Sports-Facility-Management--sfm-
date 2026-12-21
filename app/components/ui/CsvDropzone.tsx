@@ -44,11 +44,13 @@ export function CsvDropzone({
   onDownloadTemplate,
   onConfirmImport,
 }: CsvDropzoneProps) {
+  // พื้นที่สำหรับลากวางหรือเลือกไฟล์ CSV พร้อมแสดงผลตรวจสอบก่อนนำเข้าข้อมูล
   const [isDragging, setIsDragging] = React.useState<boolean>(false);
   const inputId = React.useId();
   const inputRef = React.useRef<HTMLInputElement | null>(null);
 
   const handleClear = () => {
+    // ล้างค่าไฟล์ที่เลือกใน input และเรียก callback เพื่อรีเซ็ตสถานะ
     if (inputRef.current) {
       inputRef.current.value = "";
     }
@@ -59,11 +61,14 @@ export function CsvDropzone({
     <div className="space-y-4">
       <div
         onDragOver={(e) => {
+          // อนุญาตให้วางไฟล์และเปิดไฮไลต์ขณะลากผ่าน
           e.preventDefault();
           setIsDragging(true);
         }}
+        // ปิดไฮไลต์เมื่อลากไฟล์ออกจากพื้นที่
         onDragLeave={() => setIsDragging(false)}
         onDrop={(e) => {
+          // รับไฟล์แรกที่ผู้ใช้วางลงในพื้นที่
           e.preventDefault();
           setIsDragging(false);
           onSelectFile(e.dataTransfer.files[0] ?? null);
@@ -91,6 +96,7 @@ export function CsvDropzone({
           type="file"
           accept=".csv,text/csv"
           onChange={(e) => {
+            // ส่งไฟล์ที่เลือกให้ตัวจัดการและรีเซ็ตค่า input เพื่อให้เลือกไฟล์เดิมซ้ำได้
             onSelectFile(e.target.files?.[0] ?? null);
             e.currentTarget.value = "";
           }}
@@ -170,6 +176,7 @@ export function CsvDropzone({
           {invalidItems.length > 0 ? (
             <ul className="max-h-28 space-y-1 overflow-y-auto rounded-lg border border-slate-200/70 bg-slate-50/70 p-2.5 font-secondary text-xs text-destructive">
               {invalidItems.map((item) => (
+                // แสดงรายการข้อผิดพลาดของแต่ละแถวที่ไม่ผ่านการตรวจสอบ
                 <li
                   key={`${item.lineNumber}-${item.message}`}
                   className="tabular-nums"

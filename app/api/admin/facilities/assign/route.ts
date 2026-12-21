@@ -4,6 +4,7 @@ import { assignStaffToFacility } from "@/services/facilties";
 
 // มอบหมาย/เปลี่ยนเจ้าหน้าที่ผู้รับผิดชอบสนาม (body: { facilityId, staffId }) — เฉพาะ admin
 export async function PATCH(req: NextRequest): Promise<NextResponse> {
+  // มอบหมายหรือเปลี่ยนเจ้าหน้าที่ผู้รับผิดชอบสนามกีฬา (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedJson(req, {
       roles: ["admin"],

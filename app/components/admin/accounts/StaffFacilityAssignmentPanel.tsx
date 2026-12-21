@@ -28,6 +28,7 @@ export function StaffFacilityAssignmentPanel({
   onSave,
   onCancel,
 }: StaffFacilityAssignmentPanelProps) {
+  // พาเนลเลือกสนามที่ดูแลแบบ 1 เจ้าหน้าที่ต่อ 1 สนาม
   const [query, setQuery] = React.useState<string>("");
   const [selectedId, setSelectedId] = React.useState<number | null>(
     () =>
@@ -35,6 +36,7 @@ export function StaffFacilityAssignmentPanel({
   );
 
   const staffNameById = React.useMemo(() => {
+    // สร้างแผนที่จับคู่รหัสเจ้าหน้าที่กับชื่อเต็มเพื่อแสดงผู้ดูแลคนปัจจุบัน
     const map = new Map<string, string>();
     for (const account of allAccounts) {
       map.set(account.id, account.fullName);
@@ -48,6 +50,7 @@ export function StaffFacilityAssignmentPanel({
   );
 
   const filteredFacilities = React.useMemo(() => {
+    // กรองรายการสนามตามชื่อสนามหรือประเภทกีฬา
     const keyword = query.trim().toLowerCase();
     if (!keyword) return facilities;
     return facilities.filter(
@@ -58,6 +61,7 @@ export function StaffFacilityAssignmentPanel({
   }, [facilities, query]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    // บันทึกการมอบหมายสนามที่เลือกให้เจ้าหน้าที่
     event.preventDefault();
     await onSave(staff.id, selectedId);
   };

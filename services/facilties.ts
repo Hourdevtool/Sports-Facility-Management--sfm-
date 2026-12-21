@@ -43,10 +43,12 @@ const STAFF_ALREADY_ASSIGNED_ERROR =
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
+  // ตรวจสอบว่าค่าที่รับมาเป็น plain object หรือไม่
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function parsePositiveIntId(raw: unknown): number | null {
+  // ตรวจสอบและแปลงรหัสให้เป็นจำนวนเต็มบวก
   if (typeof raw === "number") {
     return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
   }
@@ -60,12 +62,14 @@ export function parsePositiveIntId(raw: unknown): number | null {
 }
 
 function formatTimeHHMM(value: Date): string {
+  // แปลงเวลาจาก Date ให้อยู่ในรูปแบบ HH:MM
   const hours = String(value.getHours()).padStart(2, "0");
   const minutes = String(value.getMinutes()).padStart(2, "0");
   return `${hours}:${minutes}`;
 }
 
 function parseTimeToDate(raw: string): Date | null {
+  // แปลงข้อความเวลา HH:MM เป็น Date เพื่อบันทึกลงฐานข้อมูล
   const match = TIME_PATTERN.exec(raw.trim());
   if (!match) return null;
   const hours = Number.parseInt(match[1] ?? "0", 10);
@@ -74,11 +78,13 @@ function parseTimeToDate(raw: string): Date | null {
 }
 
 function parseStatus(raw: unknown): FacilityStatus | null {
+  // ตรวจสอบและแปลงสถานะสนามให้เป็น open หรือ maintenance
   if (raw === "open" || raw === "maintenance") return raw;
   return null;
 }
 
 function parseSafeImagePath(raw: unknown): string | null | undefined {
+  // ตรวจสอบความปลอดภัยของเส้นทางไฟล์รูปภาพสนาม
   if (raw === null || raw === undefined || raw === "") return null;
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
@@ -92,6 +98,7 @@ function parseSafeImagePath(raw: unknown): string | null | undefined {
 function parseUpsertFacilityInput(
   rawInput: unknown,
 ): { ok: true; data: UpsertFacilityInput } | { ok: false; message: string } {
+  // ตรวจสอบความถูกต้องของข้อมูลสำหรับสร้างหรือแก้ไขสนามกีฬา
   if (!isPlainObject(rawInput)) {
     return { ok: false, message: GENERIC_FACILITY_ERROR };
   }
@@ -168,6 +175,7 @@ function toFacilityOptionDTO(row: {
   readonly status: boolean;
   readonly sfaff_id: string | null;
 }): FacilityOptionDTO {
+  // แปลงข้อมูลสนามเป็น FacilityOptionDTO สำหรับใช้ในตัวเลือก
   return {
     id: row.facility_id,
     name: row.facility_name,
@@ -191,6 +199,7 @@ function toFacilityItemDTO(row: {
   readonly staff_full_name: string | null;
   readonly staff_status: boolean | null;
 }): FacilityItemDTO {
+  // แปลงข้อมูลสนามแบบละเอียดเป็น FacilityItemDTO
   return {
     id: row.facility_id,
     name: row.facility_name,
@@ -215,6 +224,7 @@ function toFacilityItemDTO(row: {
 async function getFacilityById(
   facilityId: number,
 ): Promise<FacilityItemDTO | null> {
+  // ดึงข้อมูลสนามกีฬารายสนามตามรหัสสนาม
   const [row] = await db
     .select(FACILITY_DETAIL_COLUMNS)
     .from(tb_facilties)
@@ -226,6 +236,7 @@ async function getFacilityById(
 }
 
 async function verifyActiveStaff(staffId: string): Promise<boolean> {
+  // ตรวจสอบว่าเจ้าหน้าที่ยังมีสถานะใช้งานอยู่หรือไม่
   const [staff] = await db
     .select({
       user_id: tb_users.user_id,
@@ -245,6 +256,7 @@ async function findOtherFacilityByStaff(
   readonly facility_id: number;
   readonly facility_name: string;
 } | null> {
+  // ค้นหาว่าเจ้าหน้าที่ดูแลสนามอื่นอยู่แล้วหรือไม่
   const condition =
     excludeFacilityId !== undefined
       ? and(
@@ -269,6 +281,7 @@ async function findOtherFacilityByStaff(
 export async function listFacilities(): Promise<
   ServiceResult<readonly FacilityItemDTO[]>
 > {
+  // ดึงรายการสนามกีฬาทั้งหมดพร้อมข้อมูลผู้ดูแล
   const rows = await db
     .select(FACILITY_DETAIL_COLUMNS)
     .from(tb_facilties)
@@ -282,6 +295,7 @@ export async function listFacilities(): Promise<
 export async function createFacility(
   rawInput: unknown,
 ): Promise<ServiceResult<FacilityItemDTO>> {
+  // สร้างสนามกีฬาใหม่พร้อมตรวจสอบสิทธิ์ผู้ดูแลสนาม
   const parsed = parseUpsertFacilityInput(rawInput);
   if (!parsed.ok) {
     return { ok: false, status: 400, message: parsed.message };
@@ -346,6 +360,7 @@ export async function updateFacility(
   rawId: unknown,
   rawInput: unknown,
 ): Promise<ServiceResult<FacilityItemDTO>> {
+  // แก้ไขข้อมูลสนามกีฬาหรือสลับสถานะเปิด-ปิดปรับปรุง
   const facilityId = parsePositiveIntId(rawId);
   if (!facilityId || !isPlainObject(rawInput)) {
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
@@ -446,6 +461,7 @@ export async function updateFacility(
 export async function deleteFacility(
   rawId: unknown,
 ): Promise<ServiceResult<{ readonly id: number }>> {
+  // ลบสนามกีฬาและไฟล์รูปภาพหากไม่มีประวัติการจองเชื่อมอยู่
   const facilityId = parsePositiveIntId(rawId);
   if (!facilityId) {
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
@@ -485,6 +501,7 @@ export async function deleteFacility(
 export async function listFacilityOptions(): Promise<
   ServiceResult<readonly FacilityOptionDTO[]>
 > {
+  // ดึงรายการสนามทั้งหมดในรูปแบบตัวเลือกอย่างย่อ
   const rows = await db
     .select(FACILITY_OPTION_COLUMNS)
     .from(tb_facilties)
@@ -498,6 +515,7 @@ export async function assignStaffToFacility(
   rawInput: unknown,
   overrideStaffId?: string,
 ): Promise<ServiceResult<FacilityOptionDTO | null>> {
+  // มอบหมาย เปลี่ยน หรือปลดเจ้าหน้าที่ผู้ดูแลสนาม
   if (!isPlainObject(rawInput)) {
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
   }
@@ -547,6 +565,7 @@ export async function assignStaffToFacility(
 
   const now = new Date();
   await db.transaction(async (tx) => {
+    // ปลดเจ้าหน้าที่ออกจากสนามเดิมก่อนแล้วจึงผูกกับสนามใหม่
     // เคลียร์สนามเดิมของเจ้าหน้าที่คนนี้ให้ว่างก่อน เพื่อรักษาเงื่อนไข 1 เจ้าหน้าที่ต่อ 1 สนาม
     await tx
       .update(tb_facilties)

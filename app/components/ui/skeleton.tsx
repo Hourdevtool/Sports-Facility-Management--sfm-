@@ -6,6 +6,7 @@ export function Skeleton({
   className,
   ...props
 }: React.ComponentProps<"div">) {
+  // แสดงกล่องจำลองสถานะกำลังโหลด (Skeleton) แบบกะพริบจาง ๆ
   return (
     <div
       data-slot="skeleton"

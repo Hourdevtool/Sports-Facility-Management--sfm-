@@ -42,6 +42,7 @@ const PHONE_PATTERN = /^0\d{8,9}$/;
 const PHONE_ATTEMPT_PATTERN = /^[\d\s-]+$/;
 
 function validateLoginValues(values: LoginFormValues): LoginFormErrors {
+  // ตรวจสอบความถูกต้องของชื่อผู้ใช้หรือเบอร์โทรศัพท์และรหัสผ่านก่อนส่งฟอร์ม
   const errors: LoginFormErrors = {};
   const trimmedIdentifier = values.identifier.trim();
 
@@ -64,6 +65,7 @@ function validateLoginValues(values: LoginFormValues): LoginFormErrors {
 }
 
 export function LoginForm({ className, onSuccess }: LoginFormProps) {
+  // ฟอร์มเข้าสู่ระบบพร้อมตรวจสอบข้อมูลและส่งคำขอเข้าสู่ระบบ
   const router = useRouter();
   const identifierId = React.useId();
   const passwordId = React.useId();
@@ -83,6 +85,7 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
   const handleIdentifierChange = (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
+    // อัปเดตค่าชื่อผู้ใช้หรือเบอร์โทรศัพท์และล้างข้อความแจ้งเตือนเดิม
     const nextValue = event.target.value;
     setValues((prev) => ({ ...prev, identifier: nextValue }));
     if (errors.identifier) {
@@ -94,6 +97,7 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
   };
 
   const handlePasswordChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    // อัปเดตรหัสผ่านและล้างข้อความแจ้งเตือนรหัสผ่าน
     const nextValue = event.target.value;
     setValues((prev) => ({ ...prev, password: nextValue }));
     if (errors.password) {
@@ -102,10 +106,12 @@ export function LoginForm({ className, onSuccess }: LoginFormProps) {
   };
 
   const handleRememberChange = (checked: boolean) => {
+    // สลับสถานะการจดจำการเข้าสู่ระบบ
     setValues((prev) => ({ ...prev, rememberMe: checked }));
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    // ตรวจสอบความถูกต้องของฟอร์มและส่งคำขอเข้าสู่ระบบไปยัง API
     event.preventDefault();
 
     const validationErrors = validateLoginValues(values);

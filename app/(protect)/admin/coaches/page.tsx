@@ -34,6 +34,7 @@ const COACH_WORKSPACE_CONFIG: AccountWorkspaceConfig = {
 };
 
 async function CoachesWorkspaceLoader() {
+  // ตรวจสอบสิทธิ์แอดมินและโหลดรายชื่อบัญชีโค้ชทั้งหมด
   const session = await getServerSession();
   if (!session || session.role !== "admin") {
     redirect("/login");
@@ -51,6 +52,7 @@ async function CoachesWorkspaceLoader() {
 }
 
 export default function AdminCoachesPage() {
+  // หน้าจัดการบัญชีโค้ชสำหรับแอดมิน พร้อม Suspense ระหว่างโหลดข้อมูล
   return (
     <Suspense fallback={<AccountManagementWorkspaceSkeleton />}>
       <CoachesWorkspaceLoader />

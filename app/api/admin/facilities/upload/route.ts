@@ -4,6 +4,7 @@ import { saveUploadedImage } from "@/lib/uploads";
 
 // อัปโหลดรูปภาพสนามกีฬาลง public/uploads/facilities/ และคืนเฉพาะ path สำหรับเก็บในฐานข้อมูล
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // อัปโหลดรูปภาพสนามกีฬาและส่งคืน path สำหรับบันทึก (เฉพาะผู้ดูแลระบบ)
   try {
     const guard = await guardProtectedRequest(req, {
       roles: ["admin"],

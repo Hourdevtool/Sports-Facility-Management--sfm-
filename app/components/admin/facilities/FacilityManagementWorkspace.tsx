@@ -95,6 +95,7 @@ export function FacilityManagementWorkspace({
   initialFacilities,
   staffOptions,
 }: FacilityManagementWorkspaceProps) {
+  // พื้นที่ทำงานหลักสำหรับจัดการรายการสนามกีฬา ค้นหา กรอง และสลับสถานะเปิด-ปิดปรับปรุง
   const [facilities, setFacilities] =
     React.useState<readonly FacilityItemDTO[]>(initialFacilities);
   const [searchQuery, setSearchQuery] = React.useState<string>("");
@@ -181,6 +182,7 @@ export function FacilityManagementWorkspace({
 
   const resolveStaffName = React.useCallback(
     (facility: FacilityItemDTO): string | null =>
+      // หาชื่อเจ้าหน้าที่ผู้ดูแลสนามจากข้อมูลสนามหรือรายการเจ้าหน้าที่
       facility.staffName ??
       (facility.staffId
         ? staffById.get(facility.staffId)?.fullName ?? null
@@ -282,30 +284,36 @@ export function FacilityManagementWorkspace({
     sportFilter !== "all";
 
   const handleOpenCreate = () => {
+    // เปิดลิ้นชักสำหรับเพิ่มสนามกีฬาใหม่
     setDrawerMode({ kind: "create" });
     setSheetOpen(true);
   };
 
   const handleOpenEdit = (facilityId: number) => {
+    // เปิดลิ้นชักสำหรับแก้ไขข้อมูลสนามกีฬาที่เลือก
     setDrawerMode({ kind: "edit", facilityId });
     setSheetOpen(true);
   };
 
   const handleCloseSheet = () => {
+    // ปิดลิ้นชักจัดการสนามกีฬา
     setSheetOpen(false);
   };
 
   const handleSearchChange = (value: string) => {
+    // อัปเดตคำค้นหาและรีเซ็ตกลับไปหน้าแรก
     setSearchQuery(value);
     setCurrentPage(1);
   };
 
   const handleStatusFilterChange = (next: FacilityFilterStatus) => {
+    // เปลี่ยนตัวกรองสถานะสนามและรีเซ็ตกลับไปหน้าแรก
     setStatusFilter(next);
     setCurrentPage(1);
   };
 
   const handleResetFilters = () => {
+    // ล้างคำค้นหาและตัวกรองทั้งหมดกลับเป็นค่าเริ่มต้น
     setSearchQuery("");
     setStatusFilter("all");
     setSportFilter("all");
@@ -313,6 +321,7 @@ export function FacilityManagementWorkspace({
   };
 
   const handleColumnSort = (field: TableSortField) => {
+    // สลับทิศทางหรือเปลี่ยนคอลัมน์ที่ใช้เรียงลำดับตารางสนาม
     if (sortField === field) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -322,12 +331,14 @@ export function FacilityManagementWorkspace({
   };
 
   const toggleColumnVisibility = (key: ToggleableColumnKey) => {
+    // สลับการแสดงหรือซ่อนคอลัมน์ในตารางสนาม
     setVisibleColumns((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const handleSaveFacility = async (
     values: FacilityFormValues
   ): Promise<boolean> => {
+    // อัปโหลดรูปภาพ (ถ้ามี) และบันทึกข้อมูลสร้างหรือแก้ไขสนามไปยัง API
     setIsSubmitting(true);
     try {
       let resolvedImageUrl = values.imageUrl;
@@ -397,6 +408,7 @@ export function FacilityManagementWorkspace({
   };
 
   const handleToggleStatus = async (facility: FacilityItemDTO) => {
+    // ถามยืนยันและสลับสถานะสนามระหว่างเปิดให้บริการกับปิดปรับปรุง
     const nextStatus: FacilityStatus =
       facility.status === "open" ? "maintenance" : "open";
     const isClosing = nextStatus === "maintenance";
@@ -437,6 +449,7 @@ export function FacilityManagementWorkspace({
   };
 
   const handleDeleteFacility = async (facility: FacilityItemDTO) => {
+    // ถามยืนยันและลบข้อมูลสนามกีฬาออกจากระบบ
     const confirmed = await notify.confirm({
       title: `ลบ "${facility.name}" ออกจากระบบ?`,
       description:
@@ -462,6 +475,7 @@ export function FacilityManagementWorkspace({
   };
 
   const renderSortIcon = (field: TableSortField) => {
+    // แสดงไอคอนลูกศรเรียงลำดับตามคอลัมน์และทิศทางปัจจุบัน
     if (sortField !== field) {
       return (
         <ArrowUpDown
@@ -1331,6 +1345,7 @@ export function FacilityManagementWorkspace({
 }
 
 export function FacilityManagementWorkspaceSkeleton() {
+  // แสดงโครงร่างระหว่างรอโหลดหน้าจัดการสนามกีฬา
   return (
     <div
       role="status"

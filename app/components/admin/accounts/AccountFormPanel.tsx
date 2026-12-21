@@ -63,10 +63,12 @@ const DRAWER_INPUT_CLASS =
   "h-10 rounded-lg border-slate-200/90 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue/15";
 
 function normalizePhoneDigits(value: string): string {
+  // กรองเอาเฉพาะตัวเลขออกจากเบอร์โทรศัพท์
   return value.replace(/\D/g, "");
 }
 
 function formatThaiPhone(value: string): string {
+  // จัดรูปแบบเบอร์โทรไทยให้มีขีดคั่น (เช่น 081-234-5678)
   const digits = normalizePhoneDigits(value).slice(0, 10);
   if (digits.length <= 3) return digits;
   if (digits.length <= 6) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
@@ -81,6 +83,7 @@ function generateAutoUsername(
   phoneNumber: string,
   takenUsernames: ReadonlySet<string>
 ): string {
+  // สร้าง username อัตโนมัติจาก role และเลขท้าย 4 ตัวของเบอร์โทร พร้อมเลี่ยงชื่อซ้ำ
   const digits = normalizePhoneDigits(phoneNumber);
   const suffix = digits.length >= 4 ? digits.slice(-4) : "0001";
   const base = `${role}_${suffix}`;
@@ -106,6 +109,7 @@ function validateAccountFields(
   existingAccounts: readonly AccountItemDTO[],
   ignoreId?: string
 ): FormErrors {
+  // ตรวจสอบความถูกต้องและความซ้ำซ้อนของข้อมูลบัญชีในฟอร์ม
   const errors: FormErrors = {};
   const trimmedName = values.fullName.trim();
   const phoneDigits = normalizePhoneDigits(values.phoneNumber);
@@ -158,6 +162,7 @@ function validateAccountFields(
 }
 
 function parseCsvLine(line: string): string[] {
+  // แยกคอลัมน์จากหนึ่งบรรทัดของไฟล์ CSV โดยรองรับเครื่องหมายคำพูด
   const cells: string[] = [];
   let current = "";
   let inQuotes = false;
@@ -188,6 +193,7 @@ function parseAccountCsvText(
   existingAccounts: readonly AccountItemDTO[],
   requireCommitteePosition = false
 ): CsvImportRowPreview[] {
+  // แปลงข้อความจากไฟล์ CSV เป็นรายการพรีวิวพร้อมตรวจสอบความถูกต้องแต่ละแถว
   const rawLines = text
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
@@ -262,6 +268,7 @@ function parseAccountCsvText(
 }
 
 function downloadAccountCsvTemplate(config: AccountWorkspaceConfig): void {
+  // สร้างและดาวน์โหลดไฟล์ CSV ตัวอย่างตามสิทธิ์ของบัญชีที่กำลังจัดการ
   const header = config.enableCommitteePosition
     ? ["full_name", "phone_number", "committee_position"]
     : ["full_name", "phone_number"];
@@ -293,6 +300,7 @@ export function AccountFormPanel({
   onCancelEdit,
   embedded = false,
 }: AccountFormPanelProps) {
+  // ฟอร์มเพิ่ม/แก้ไขบัญชีรายบุคคล และนำเข้าบัญชีจากไฟล์ CSV
   const [addMode, setAddMode] = React.useState<AddMode>(initialMode);
   const [fullName, setFullName] = React.useState<string>(
     () => editingAccount?.fullName ?? ""
@@ -341,6 +349,7 @@ export function AccountFormPanel({
   const handleSubmitSingle = async (
     event: React.FormEvent<HTMLFormElement>
   ) => {
+    // ตรวจสอบข้อมูลและส่งฟอร์มสร้างหรือแก้ไขบัญชีรายบุคคล
     event.preventDefault();
     const formattedPhone = formatThaiPhone(phoneNumber);
     const trimmedName = fullName.trim();
@@ -414,6 +423,7 @@ export function AccountFormPanel({
   };
 
   const handleSelectCsvFile = (file: File | null) => {
+    // อ่านไฟล์ CSV ที่ผู้ใช้เลือกและแปลงเป็นข้อมูลพรีวิวเพื่อตรวจสอบ
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) {
       setCsvFileName(file.name);
@@ -431,6 +441,7 @@ export function AccountFormPanel({
 
     const reader = new FileReader();
     reader.onload = () => {
+      // เมื่ออ่านไฟล์สำเร็จ ให้แปลงข้อความ CSV และอัปเดตตารางพรีวิว
       const text = typeof reader.result === "string" ? reader.result : "";
       const parsed = parseAccountCsvText(
         text,
@@ -454,6 +465,7 @@ export function AccountFormPanel({
       }
     };
     reader.onerror = () => {
+      // แสดงข้อความผิดพลาดเมื่อไม่สามารถอ่านไฟล์ CSV ได้
       setCsvFileName(file.name);
       setCsvPreviewRows([
         {
@@ -485,6 +497,7 @@ export function AccountFormPanel({
   );
 
   const handleConfirmCsvImport = async () => {
+    // ยืนยันการนำเข้าเฉพาะแถวข้อมูล CSV ที่ผ่านการตรวจสอบแล้ว
     if (validCsvRows.length === 0) return;
     const ok = await onImportCsv(
       validCsvRows.map((row) => ({
@@ -851,6 +864,7 @@ export function AccountFormPanel({
 }
 
 export function AccountFormPanelSkeleton() {
+  // แสดงโครงร่างระหว่างรอโหลดฟอร์มจัดการบัญชี
   return (
     <div className="rounded-lg border border-slate-200/80 bg-white p-5">
       <Skeleton className="h-5 w-28 rounded" />

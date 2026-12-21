@@ -19,6 +19,7 @@ export async function PATCH(
   req: NextRequest,
   context: BudgetTrancheItemRouteContext
 ): Promise<NextResponse> {
+  // แก้ไขรายละเอียดก้อนงบประมาณและปรับยอดรวมกับยอดคงเหลือ (เฉพาะผู้ดูแลระบบ)
   try {
     // ตรวจ Origin (กัน CSRF) + Rate Limit + สิทธิ์ admin + แปลง JSON body
     const guard = await guardProtectedJson(req, {
@@ -48,6 +49,7 @@ export async function DELETE(
   req: NextRequest,
   context: BudgetTrancheItemRouteContext
 ): Promise<NextResponse> {
+  // ลบก้อนงบประมาณและหักยอดออกจากปีงบประมาณ (เฉพาะผู้ดูแลระบบ)
   try {
     // ตรวจ Origin (กัน CSRF) + Rate Limit + สิทธิ์ admin
     const guard = await guardProtectedRequest(req, {

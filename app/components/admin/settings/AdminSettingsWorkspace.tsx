@@ -78,6 +78,7 @@ export function AdminSettingsWorkspace({
   onUpdateBudgetTranche,
   onDeleteBudgetTranche,
 }: AdminSettingsWorkspaceProps = {}) {
+  // พื้นที่ทำงานหลักสำหรับตั้งค่าปีงบประมาณและจัดการรายการก้อนงบประมาณ
   // เก็บรายการปีงบประมาณใน state โดยเริ่มจากข้อมูลที่ Server โหลดมาให้
   const [fiscalYears, setFiscalYears] =
     React.useState<readonly FiscalYearRecord[]>(initialFiscalYears);
@@ -103,6 +104,7 @@ export function AdminSettingsWorkspace({
 
   // เปิดฟอร์มสร้างปีงบใหม่พร้อมเลื่อนสายตา/ไฮไลต์ไปยังแผงด้านขวาอย่างต่อเนื่อง
   const handleFocusCreateNewYear = () => {
+    // สลับแผงด้านขวาไปโหมดสร้างปีงบใหม่และเลื่อนหน้าจอไปโฟกัส
     setEditingTrancheId(null);
     setCreatingNewYear(true);
     setInspectorTab("fiscal");
@@ -148,6 +150,7 @@ export function AdminSettingsWorkspace({
 
   // แจ้งเตือนผ่าน Toast 1 ครั้งเมื่อปีงบประมาณใกล้สิ้นสุด (≤ 7 วัน) หรือเลยกำหนดแล้ว
   React.useEffect(() => {
+    // แสดง Toast แจ้งเตือนเมื่อปีงบประมาณที่เปิดใช้งานใกล้สิ้นสุดหรือเลยกำหนด
     if (!expiryAlert || expiryAlert.urgency === "no_active") return;
 
     if (expiryAlert.urgency === "expiring_soon") {
@@ -190,6 +193,7 @@ export function AdminSettingsWorkspace({
 
   // บันทึกปีงบประมาณใหม่ผ่าน POST /api/admin/budgets
   const handleCreateYear = async (data: CreateFiscalYearInput) => {
+    // ส่งข้อมูลสร้างปีงบประมาณใหม่ไปยัง API และอัปเดต state
     if (isCreatingYear) return;
 
     if (onCreateFiscalYear) {
@@ -245,6 +249,7 @@ export function AdminSettingsWorkspace({
 
   // อัปเดตช่วงวันเปิด-ปิดของปีงบประมาณผ่าน PATCH /api/admin/budgets/[id]
   const handleUpdateYearDates = async (data: CreateFiscalYearInput) => {
+    // ส่งข้อมูลอัปเดตวันเริ่มต้น-สิ้นสุดของปีงบประมาณไปยัง API
     if (!selectedYear) return;
     if (onUpdateFiscalYearDates) {
       await onUpdateFiscalYearDates({
@@ -309,6 +314,7 @@ export function AdminSettingsWorkspace({
 
   // สลับสถานะเปิด/ปิดปีงบประมาณผ่าน PATCH /api/admin/budgets/[id]
   const handleRequestToggleStatus = async () => {
+    // ถามยืนยันและสลับสถานะเปิด/ปิดการใช้งานของปีงบประมาณที่เลือก
     if (!selectedYear) return;
 
     const isClosing = selectedYear.status === "active";
@@ -383,6 +389,7 @@ export function AdminSettingsWorkspace({
   const handleAddTranche = async (
     data: CreateBudgetTranchePayload
   ): Promise<boolean> => {
+    // ส่งข้อมูลก้อนงบประมาณใหม่ไปยัง API และเพิ่มเข้าตาราง
     if (!selectedYear || selectedYear.status === "closed") return false;
 
     setIsSubmittingTranche(true);
@@ -441,6 +448,7 @@ export function AdminSettingsWorkspace({
 
   // เปิดโหมดแก้ไขรายการก้อนงบในแผงด้านขวา
   const handleSelectEditTranche = (tranche: BudgetTranche) => {
+    // เลือกก้อนงบประมาณเพื่อเปิดแก้ไขในแผงด้านขวา
     if (!selectedYear || selectedYear.status === "closed") return;
     setEditingTrancheId(tranche.id);
     setCreatingNewYear(false);
@@ -452,6 +460,7 @@ export function AdminSettingsWorkspace({
     trancheId: string,
     data: CreateBudgetTranchePayload
   ): Promise<boolean> => {
+    // ส่งข้อมูลแก้ไขก้อนงบประมาณไปยัง API และอัปเดตตาราง
     if (!selectedYear || selectedYear.status === "closed") return false;
 
     setIsSubmittingTranche(true);
@@ -510,6 +519,7 @@ export function AdminSettingsWorkspace({
 
   // ลบรายละเอียดก้อนงบประมาณผ่าน DELETE /api/admin/budgets/[id]/tranches/[trancheId]
   const handleDeleteTranche = async (trancheId: string) => {
+    // ลบรายการก้อนงบประมาณออกจากระบบและอัปเดต state
     if (!selectedYear || selectedYear.status === "closed") return;
     if (onDeleteBudgetTranche) {
       await onDeleteBudgetTranche(selectedYear.id, trancheId);
@@ -1036,6 +1046,7 @@ export function AdminSettingsWorkspace({
 
 // Skeleton ของหน้าตั้งค่าปีงบประมาณ (ประกอบจาก Skeleton ย่อยของแต่ละ Component เพื่อลดความซ้ำซ้อน)
 export function AdminSettingsWorkspaceSkeleton() {
+  // แสดงโครงร่างระหว่างรอโหลดหน้าตั้งค่าปีงบประมาณ
   return (
     <div
       role="status"

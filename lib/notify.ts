@@ -30,19 +30,23 @@ const confirmQueue: PendingConfirmRequest[] = [];
 const confirmListeners = new Set<ConfirmListener>();
 
 function emitCurrentConfirm(): void {
+  // แจ้งผู้ติดตามทั้งหมดให้รับรู้รายการยืนยันตัวแรกในคิวปัจจุบัน
   const current = confirmQueue[0] ?? null;
   confirmListeners.forEach((listener) => listener(current));
 }
 
 export function subscribeConfirmQueue(listener: ConfirmListener): () => void {
+  // สมัครรับฟังการเปลี่ยนแปลงคิวกล่องยืนยัน และคืนฟังก์ชันสำหรับยกเลิกการติดตาม
   confirmListeners.add(listener);
   listener(confirmQueue[0] ?? null);
   return () => {
+    // ลบ listener ออกจากชุดผู้ติดตามเมื่อเลิกใช้งาน
     confirmListeners.delete(listener);
   };
 }
 
 export function settleConfirmRequest(id: number, confirmed: boolean): void {
+  // ปิดคำขอยืนยันตาม id ที่ระบุ พร้อมส่งผลลัพธ์กลับและอัปเดตคิวถัดไป
   const index = confirmQueue.findIndex((item) => item.id === id);
   if (index === -1) return;
   const [removed] = confirmQueue.splice(index, 1);
@@ -53,7 +57,9 @@ export function settleConfirmRequest(id: number, confirmed: boolean): void {
 }
 
 function enqueueConfirm(options: ConfirmOptions): Promise<boolean> {
+  // เพิ่มคำขอยืนยันเข้าคิวและคืน Promise ที่จะจบเมื่อผู้ใช้กดตอบ
   return new Promise<boolean>((resolve) => {
+    // สร้างรายการคำขอใหม่แล้วต่อท้ายคิว
     const request: PendingConfirmRequest = {
       id: nextConfirmId++,
       options,
@@ -66,6 +72,7 @@ function enqueueConfirm(options: ConfirmOptions): Promise<boolean> {
 
 export const notify = {
   success(title: string, options?: NotifyToastOptions): string | number {
+    // แสดงการแจ้งเตือนแบบสำเร็จ (toast สีเขียว)
     return toast.success(title, {
       description: options?.description,
       duration: options?.duration ?? 3800,
@@ -74,6 +81,7 @@ export const notify = {
   },
 
   error(title: string, options?: NotifyToastOptions): string | number {
+    // แสดงการแจ้งเตือนข้อผิดพลาด (toast สีแดง)
     return toast.error(title, {
       description: options?.description,
       duration: options?.duration ?? 5000,
@@ -82,6 +90,7 @@ export const notify = {
   },
 
   warning(title: string, options?: NotifyToastOptions): string | number {
+    // แสดงการแจ้งเตือนคำเตือน (toast สีเหลือง/ส้ม)
     return toast.warning(title, {
       description: options?.description,
       duration: options?.duration ?? 4500,
@@ -90,6 +99,7 @@ export const notify = {
   },
 
   info(title: string, options?: NotifyToastOptions): string | number {
+    // แสดงการแจ้งเตือนข้อมูลทั่วไป
     return toast.info(title, {
       description: options?.description,
       duration: options?.duration ?? 4000,
@@ -98,10 +108,12 @@ export const notify = {
   },
 
   confirm(options: ConfirmOptions): Promise<boolean> {
+    // เปิดกล่องโต้ตอบเพื่อขอการยืนยันจากผู้ใช้ผ่านระบบคิว
     return enqueueConfirm(options);
   },
 
   dismiss(id?: string | number): void {
+    // ปิดการแจ้งเตือน toast ตาม id หรือทั้งหมดถ้าไม่ระบุ
     toast.dismiss(id);
   },
 };

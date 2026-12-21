@@ -46,6 +46,7 @@ export function ReportFormCard({
   onSubmit,
   isSubmitting = false,
 }: ReportFormCardProps) {
+  // การ์ดแบบฟอร์มแจ้งปัญหาพร้อมตัวเลือกหมวดหมู่ Rich Text Editor และอัปโหลดรูปภาพ
   const [category, setCategory] = useState<string>(ISSUE_CATEGORIES[0].label);
   const [customCategory, setCustomCategory] = useState("");
   const [customCategoryError, setCustomCategoryError] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export function ReportFormCard({
   const isOtherCategory = category === "อื่นๆ";
 
   const handleFileSelect = (file: File | null) => {
+    // ตรวจสอบชนิดและขนาดไฟล์รูปภาพที่เลือกแล้วสร้าง URL สำหรับแสดงตัวอย่าง
     setFileError(null);
     if (!file) return;
 
@@ -86,6 +88,7 @@ export function ReportFormCard({
   };
 
   const handleClearFile = () => {
+    // ล้างไฟล์รูปภาพที่เลือกและคืนหน่วยความจำของ preview URL
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
     }
@@ -98,16 +101,19 @@ export function ReportFormCard({
   };
 
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    // เปิดสถานะลากไฟล์เหนือพื้นที่อัปโหลด
     event.preventDefault();
     setIsDragging(true);
   };
 
   const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    // ปิดสถานะลากไฟล์เมื่อเคอร์เซอร์ออกจากพื้นที่อัปโหลด
     event.preventDefault();
     setIsDragging(false);
   };
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    // รับไฟล์รูปภาพจากการลากวางและส่งไปตรวจสอบ
     event.preventDefault();
     setIsDragging(false);
     const droppedFile = event.dataTransfer.files[0] ?? null;
@@ -115,6 +121,7 @@ export function ReportFormCard({
   };
 
   const submitForm = () => {
+    // ตรวจสอบข้อมูลฟอร์มแจ้งปัญหา ส่งข้อมูลออก และรีเซ็ตฟอร์ม
     if (isOtherCategory && !customCategory.trim()) {
       setCustomCategoryError("กรุณาระบุประเภทปัญหาอื่นๆ");
       customCategoryRef.current?.focus();
@@ -146,6 +153,7 @@ export function ReportFormCard({
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    // ป้องกันการรีเฟรชหน้าและเรียกส่งฟอร์มแจ้งปัญหา
     event.preventDefault();
     submitForm();
   };

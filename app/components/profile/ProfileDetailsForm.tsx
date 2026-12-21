@@ -42,6 +42,7 @@ export function ProfileDetailsForm({
   onReset,
   onSubmit,
 }: ProfileDetailsFormProps) {
+  // ฟอร์มแก้ไขข้อมูลส่วนตัว (ชื่อ-นามสกุล และเบอร์โทรศัพท์)
   const fullNameId = React.useId();
   const phoneId = React.useId();
   const fullNameErrorId = `${fullNameId}-error`;
@@ -52,6 +53,7 @@ export function ProfileDetailsForm({
   const phoneRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
+    // โฟกัสช่องข้อมูลที่มีข้อผิดพลาดเมื่อกดบันทึกแล้วตรวจสอบไม่ผ่าน
     if (errorFocusKey === 0) return;
     if (errors.fullName) {
       fullNameRef.current?.focus();
@@ -61,6 +63,7 @@ export function ProfileDetailsForm({
   }, [errorFocusKey, errors.fullName, errors.phoneNumber]);
 
   const handleResetClick = () => {
+    // คืนค่าข้อมูลเดิมและโฟกัสกลับไปยังช่องชื่อ-นามสกุล
     onReset();
     requestAnimationFrame(() => {
       fullNameRef.current?.focus();

@@ -22,6 +22,7 @@ interface MeApiSuccess {
 }
 
 function isMeApiSuccess(raw: unknown): raw is MeApiSuccess {
+  // ตรวจสอบโครงสร้างข้อมูลผู้ใช้ที่ได้รับจาก /api/me
   if (typeof raw !== "object" || raw === null) return false
   const record = raw as Record<string, unknown>
   if (record.ok !== true || typeof record.data !== "object" || record.data === null) {
@@ -46,6 +47,7 @@ const MENU_LIST: readonly MenuItem[] = [
 ]
 
 function Navbar() {
+  // แถบเมนูนำทางหลักแบบ Dynamic Island พร้อมเมนูผู้ใช้และการจัดการล็อกอิน
   const pathName = usePathname()
   const router = useRouter()
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null)
@@ -59,7 +61,9 @@ function Navbar() {
 
   const setMobileMenuOpen = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) => {
+      // สลับสถานะเปิด/ปิดเมนูบนมือถือโดยผูกกับเส้นทางหน้าปัจจุบัน
       setMobileMenuPath((prevPath) => {
+        // คำนวณสถานะเปิดปิดใหม่สำหรับเมนูปัจจุบัน
         const current = prevPath === pathName
         const nextOpen = typeof next === "function" ? next(current) : next
         return nextOpen ? pathName : null
@@ -70,7 +74,9 @@ function Navbar() {
 
   const setProfileMenuOpen = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) => {
+      // สลับสถานะเปิด/ปิดเมนูโปรไฟล์โดยผูกกับเส้นทางหน้าปัจจุบัน
       setProfileMenuPath((prevPath) => {
+        // คำนวณสถานะเปิดปิดใหม่สำหรับเมนูโปรไฟล์
         const current = prevPath === pathName
         const nextOpen = typeof next === "function" ? next(current) : next
         return nextOpen ? pathName : null
@@ -85,9 +91,11 @@ function Navbar() {
 
   // โหลดสถานะผู้ใช้เมื่อเข้าหน้าเว็บ เปลี่ยนเส้นทาง หรือหลังล็อกอิน/อัปเดตโปรไฟล์
   useEffect(() => {
+    // โหลดข้อมูลผู้ใช้ปัจจุบันเมื่อเปลี่ยนหน้าและฟังเหตุการณ์เปลี่ยนแปลงสิทธิ์
     const controller = new AbortController()
 
     const syncUser = async (signal?: AbortSignal) => {
+      // ดึงข้อมูลผู้ใช้จาก /api/me เพื่ออัปเดตสถานะการเข้าสู่ระบบ
       try {
         const response = await fetch("/api/me", {
           method: "GET",
@@ -121,11 +129,13 @@ function Navbar() {
     void syncUser(controller.signal)
 
     const handleAuthChanged = () => {
+      // โหลดข้อมูลผู้ใช้ใหม่เมื่อมีการเข้าสู่ระบบ ออกจากระบบ หรือแก้ไขโปรไฟล์
       void syncUser()
     }
 
     window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged)
     return () => {
+      // ยกเลิกคำขอที่ค้างอยู่และถอดตัวฟังเหตุการณ์ auth
       controller.abort()
       window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged)
     }
@@ -133,9 +143,11 @@ function Navbar() {
 
   // ปิด Profile Dropdown เมื่อคลิกนอกกรอบหรือกด Escape
   useEffect(() => {
+    // ปิดเมนูโปรไฟล์เมื่อคลิกนอกกรอบหรือกดปุ่ม Escape
     if (!profileMenuOpen) return
 
     const handlePointerDown = (event: MouseEvent) => {
+      // ปิดเมนูโปรไฟล์เมื่อคลิกนอกพื้นที่เมนู
       if (
         profileMenuRef.current &&
         !profileMenuRef.current.contains(event.target as Node)
@@ -145,6 +157,7 @@ function Navbar() {
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      // ปิดเมนูโปรไฟล์เมื่อกดปุ่ม Escape
       if (event.key === "Escape") {
         setProfileMenuOpen(false)
       }
@@ -153,12 +166,14 @@ function Navbar() {
     document.addEventListener("mousedown", handlePointerDown)
     document.addEventListener("keydown", handleKeyDown)
     return () => {
+      // ลบตัวฟังเหตุการณ์คลิกและคีย์บอร์ดเมื่อปิดเมนูหรือถอดคอมโพเนนต์
       document.removeEventListener("mousedown", handlePointerDown)
       document.removeEventListener("keydown", handleKeyDown)
     }
   }, [profileMenuOpen, setProfileMenuOpen])
 
   const handleLogout = async () => {
+    // ส่งคำขอออกจากระบบ ล้างสถานะผู้ใช้ และพากลับหน้าหลัก
     if (isLoggingOut) return
     setIsLoggingOut(true)
 
@@ -181,6 +196,7 @@ function Navbar() {
 
   // GSAP Dynamic Island Opening Animation (คงรูปทรง Notch เดิมไว้ทั้งหมด)
   useEffect(() => {
+    // เล่นแอนิเมชันเปิดตัวแถบเมนูแบบ Dynamic Island เมื่อโหลดหน้า
     const navEl = navRef.current
     if (!navEl) return
 
@@ -192,6 +208,7 @@ function Navbar() {
         isReducedMotion: "(prefers-reduced-motion: reduce)",
       },
       (context) => {
+        // ตรวจสอบการลดการเคลื่อนไหวและรันไทม์ไลน์เปิดตัวแถบเมนู
         const { isMotionAllowed } = context.conditions as {
           isMotionAllowed: boolean
           isReducedMotion: boolean
@@ -297,6 +314,7 @@ function Navbar() {
 
   // Dynamic Island Elastic Pulse เมื่อกดเปิด/ปิดเมนูบนมือถือ
   useEffect(() => {
+    // เล่นแอนิเมชันยืดหยุ่นเมื่อเปิดหรือปิดเมนูบนมือถือ
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
       return

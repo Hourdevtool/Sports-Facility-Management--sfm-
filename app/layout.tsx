@@ -25,6 +25,7 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // Root layout ของทั้งแอป กำหนดฟอนต์ภาษาไทย ภาษาเว็บ และตัวแสดงแจ้งเตือนกลาง
   return (
     <html
       lang="th"

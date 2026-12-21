@@ -1,0 +1,38 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+
+import {
+  AnnouncementWorkspace,
+  AnnouncementWorkspaceSkeleton,
+} from "@/app/components/admin/announcements/AnnouncementWorkspace";
+import { getServerSession } from "@/lib/auth/session";
+import { listAnnouncements } from "@/services/announcement";
+
+export const metadata: Metadata = {
+  title: "ประชาสัมพันธ์ | SFM",
+  description:
+    "สร้าง แก้ไข และจัดการข่าวสารประชาสัมพันธ์พร้อมรูปภาพและเอกสารแนบสำหรับคณะกรรมการบริหารในระบบ SFM",
+};
+
+async function AnnouncementsLoader() {
+  // ตรวจสอบสิทธิ์แอดมินและโหลดรายการประกาศทั้งหมดสำหรับหน้าจัดการประชาสัมพันธ์
+  const session = await getServerSession();
+  if (!session || session.role !== "admin") {
+    redirect("/login");
+  }
+
+  const result = await listAnnouncements();
+  const initialAnnouncements = result.ok ? result.data : [];
+
+  return <AnnouncementWorkspace initialAnnouncements={initialAnnouncements} />;
+}
+
+export default function AdminAnnouncementsPage() {
+  // หน้าจัดการข่าวสารประชาสัมพันธ์สำหรับแอดมิน พร้อม Suspense ระหว่างโหลดข้อมูล
+  return (
+    <Suspense fallback={<AnnouncementWorkspaceSkeleton />}>
+      <AnnouncementsLoader />
+    </Suspense>
+  );
+}

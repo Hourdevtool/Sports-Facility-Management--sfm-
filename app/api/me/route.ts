@@ -15,6 +15,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { getUserProfileById, updateUserProfile } from "@/services/user";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
+  // ดึงข้อมูลโปรไฟล์ของผู้ใช้ที่กำลังเข้าสู่ระบบอยู่
   try {
     const hasCookie = Boolean(req.cookies.get(SESSION_COOKIE_NAME)?.value);
     const session = await getSessionFromRequest(req);
@@ -44,6 +45,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 }
 
 export async function PATCH(req: NextRequest): Promise<NextResponse> {
+  // อัปเดตข้อมูลโปรไฟล์ของผู้ใช้ที่กำลังเข้าสู่ระบบอยู่
   try {
     if (!isTrustedOrigin(req)) {
       return jsonError("คำขอไม่ได้มาจากแหล่งที่อนุญาต", 403);

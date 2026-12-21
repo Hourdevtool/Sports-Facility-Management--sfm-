@@ -23,11 +23,13 @@ export interface ProfilePageHeaderProps {
 }
 
 export function ProfilePageHeader({ isDirty = false }: ProfilePageHeaderProps) {
+  // ส่วนหัวหน้าจัดการโปรไฟล์พร้อมปุ่มย้อนกลับและการยืนยันหากมีการแก้ไขค้างไว้
   const router = useRouter();
 
   const handleBackClick = async (
     event: React.MouseEvent<HTMLAnchorElement>
   ) => {
+    // ตรวจสอบการเปลี่ยนแปลงที่ยังไม่บันทึกก่อนนำทางกลับหน้าหลัก
     if (!isDirty) return;
     event.preventDefault();
 
@@ -73,6 +75,7 @@ export interface ProfileIdentityHeaderProps {
 }
 
 function formatThaiDate(isoString: string | null): string {
+  // แปลงวันที่ ISO เป็นรูปแบบวันที่ภาษาไทยแบบย่อ
   if (!isoString) return "—";
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return "—";
@@ -84,6 +87,7 @@ function formatThaiDate(isoString: string | null): string {
 }
 
 export function ProfileIdentityHeader({ user }: ProfileIdentityHeaderProps) {
+  // แผงแสดงข้อมูลตัวตนบัญชีที่ถูกล็อกโดยระบบและเมนูลัดข้ามหมวด
   const roleLabel = getUserRoleLabel(user.role);
   const joinedDate = formatThaiDate(user.created_at);
 

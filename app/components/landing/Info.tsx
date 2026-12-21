@@ -9,6 +9,7 @@ import { StatCard } from "@/app/components/ui/Card"
 gsap.registerPlugin(ScrollTrigger)
 
 // ไอคอนลูกบอล/ชนิดกีฬา (Sports)
+// ไอคอนลูกบอลแสดงหมวดหมู่ชนิดกีฬา
 const TrophySportsIcon = () => (
     <svg
         width="20"
@@ -30,6 +31,7 @@ const TrophySportsIcon = () => (
 )
 
 // ไอคอนสนามกีฬา/สนามบนแพลตฟอร์ม (Stadium/Facility)
+// ไอคอนอาคารสนามกีฬา
 const StadiumIcon = () => (
     <svg
         width="20"
@@ -48,11 +50,13 @@ const StadiumIcon = () => (
 )
 
 function Info() {
+    // ส่วนแสดงข้อมูลเกี่ยวกับแพลตฟอร์มและตัวเลขสถิติจำนวนกีฬาและสนาม
     const sectionRef = useRef<HTMLElement>(null)
     const [sportsCount, setSportsCount] = useState<number>(10)
     const [stadiumsCount, setStadiumsCount] = useState<number>(50)
 
     useEffect(() => {
+        // ตั้งค่าแอนิเมชัน ScrollTrigger และการนับตัวเลขสถิติเมื่อเลื่อนมาถึงส่วนข้อมูล
         const sectionEl = sectionRef.current
         if (!sectionEl) return
 
@@ -64,6 +68,7 @@ function Info() {
                 isReducedMotion: "(prefers-reduced-motion: reduce)",
             },
             (context) => {
+                // ตรวจสอบการลดการเคลื่อนไหวและสร้างไทม์ไลน์แอนิเมชันพร้อม ScrollTrigger
                 const { isMotionAllowed } = context.conditions as {
                     isMotionAllowed: boolean
                     isReducedMotion: boolean
@@ -197,10 +202,12 @@ function Info() {
                             duration: 1.5,
                             ease: "power3.out",
                             onStart: () => {
+                                // รีเซ็ตตัวเลขสถิติเป็นศูนย์ก่อนเริ่มนับขึ้น
                                 setSportsCount(0)
                                 setStadiumsCount(0)
                             },
                             onUpdate: () => {
+                                // อัปเดตตัวเลขสถิติที่แสดงผลตามความคืบหน้าของแอนิเมชัน
                                 setSportsCount(Math.round(counterProxy.sports))
                                 setStadiumsCount(Math.round(counterProxy.stadiums))
                             },

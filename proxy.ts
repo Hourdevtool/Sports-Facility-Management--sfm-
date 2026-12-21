@@ -18,6 +18,7 @@ function rewriteToNotFound(
   req: NextRequest,
   clearStaleCookie: boolean,
 ): NextResponse {
+  // แสดงหน้า 404 แทนเส้นทางที่ไม่มีสิทธิ์ และล้าง session cookie หากหมดอายุ
   const res = NextResponse.rewrite(new URL(NOT_FOUND_REWRITE_PATH, req.url), {
     status: 404,
   });
@@ -26,6 +27,7 @@ function rewriteToNotFound(
 }
 
 export async function proxy(req: NextRequest): Promise<NextResponse> {
+  // ตรวจสอบ session และสิทธิ์การเข้าถึงแต่ละเส้นทางก่อนส่งต่อ request
   const { pathname } = req.nextUrl;
   const isGuestPage = isGuestOnlyPath(pathname);
   const rule = isGuestPage ? null : findRouteRule(pathname);

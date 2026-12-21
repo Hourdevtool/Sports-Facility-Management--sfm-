@@ -67,6 +67,7 @@ export function FacilityFormPanel({
   onSubmit,
   onCancel,
 }: FacilityFormPanelProps) {
+  // ฟอร์มเพิ่มหรือแก้ไขข้อมูลสนามกีฬา รูปภาพ เวลาทำการ และเจ้าหน้าที่ดูแล
   const isEditing = editingFacility !== null;
 
   const [name, setName] = React.useState<string>(editingFacility?.name ?? "");
@@ -107,6 +108,7 @@ export function FacilityFormPanel({
   const objectUrlRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
+    // คืนหน่วยความจำ Object URL ของรูปภาพพรีวิวเมื่อปิดฟอร์ม
     return () => {
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
@@ -115,8 +117,10 @@ export function FacilityFormPanel({
   }, []);
 
   React.useEffect(() => {
+    // ปิดรายการเลือกประเภทกีฬาเมื่อคลิกนอกกรอบ
     if (!sportDropdownOpen) return;
     const handleOutside = (event: MouseEvent) => {
+      // ตรวจสอบว่าคลิกนอกกล่องประเภทกีฬาหรือไม่
       if (
         sportBoxRef.current &&
         !sportBoxRef.current.contains(event.target as Node)
@@ -165,6 +169,7 @@ export function FacilityFormPanel({
   );
 
   const handleFileSelection = React.useCallback((file: File | null) => {
+    // ตรวจสอบชนิดและขนาดไฟล์รูปภาพสนามก่อนสร้างพรีวิว
     if (!file) return;
 
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
@@ -194,6 +199,7 @@ export function FacilityFormPanel({
   }, []);
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    // รับไฟล์รูปภาพจากการลากมาวางในกล่องอัปโหลด
     event.preventDefault();
     setIsDraggingFile(false);
     const file = event.dataTransfer.files[0] ?? null;
@@ -201,6 +207,7 @@ export function FacilityFormPanel({
   };
 
   const handleRemoveImage = () => {
+    // ล้างรูปภาพพรีวิวและไฟล์ที่เลือกออก
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
@@ -214,6 +221,7 @@ export function FacilityFormPanel({
   };
 
   const handleSelectStaff = (member: FacilityStaffMemberDTO) => {
+    // เลือกเจ้าหน้าที่ดูแลสนาม โดยกันไม่ให้เลือกคนที่ดูแลสนามอื่นอยู่แล้ว
     const otherFacilities = assignedFacilitiesByStaffId.get(member.id);
     if (otherFacilities && otherFacilities.length > 0) {
       notify.warning(`${member.fullName} ดูแลสนามอื่นอยู่แล้ว`, {
@@ -243,6 +251,7 @@ export function FacilityFormPanel({
     editingFacility?.staffStatus === "suspended";
 
   const handleFormSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    // ตรวจสอบความถูกต้องของข้อมูลสนามทั้งหมดก่อนส่งบันทึก
     event.preventDefault();
 
     const nextErrors: FormErrors = {};

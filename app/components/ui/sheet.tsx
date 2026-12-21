@@ -7,18 +7,22 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
+  // ตัวครอบหลักของหน้าต่างสไลด์ (Sheet)
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
+  // ปุ่มหรือองค์ประกอบที่ใช้กดเปิดหน้าต่างสไลด์
   return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
 }
 
 function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
+  // ปุ่มสำหรับสั่งปิดหน้าต่างสไลด์
   return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
 }
 
 function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
+  // ส่งเนื้อหาหน้าต่างสไลด์ไปเรนเดอร์นอกโครงสร้าง DOM หลักผ่าน Portal
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
 }
 
@@ -26,6 +30,7 @@ function SheetOverlay({
   className,
   ...props
 }: SheetPrimitive.Backdrop.Props) {
+  // ฉากหลังทึบแสงด้านหลังหน้าต่างสไลด์
   return (
     <SheetPrimitive.Backdrop
       data-slot="sheet-overlay"
@@ -61,6 +66,7 @@ function SheetContent({
   showCloseButton = true,
   ...props
 }: SheetContentProps) {
+  // ตัวแผงเนื้อหาของหน้าต่างสไลด์ที่เลื่อนเข้าจากทิศทางที่กำหนดพร้อมปุ่มปิด
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -91,6 +97,7 @@ function SheetContent({
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
+  // ส่วนหัวของหน้าต่างสไลด์สำหรับวางชื่อเรื่องและคำอธิบาย
   return (
     <div
       data-slot="sheet-header"
@@ -104,6 +111,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
+  // ส่วนท้ายของหน้าต่างสไลด์สำหรับวางปุ่มดำเนินการ
   return (
     <div
       data-slot="sheet-footer"
@@ -117,6 +125,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
+  // หัวข้อหลักของหน้าต่างสไลด์
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
@@ -133,6 +142,7 @@ function SheetDescription({
   className,
   ...props
 }: SheetPrimitive.Description.Props) {
+  // ข้อความคำอธิบายเพิ่มเติมใต้หัวข้อของหน้าต่างสไลด์
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"

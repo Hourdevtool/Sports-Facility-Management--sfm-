@@ -17,13 +17,16 @@ export interface DashboardShellProps {
 }
 
 export function DashboardShell({ role, user, children }: DashboardShellProps) {
+  // โครงร่างหลักสำหรับหน้าจัดการระบบพร้อมแถบด้านข้างที่ย่อ/ขยายได้และเมนูมือถือ
   const [mobileOpen, setMobileOpen] = React.useState<boolean>(false);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState<boolean>(false);
   const roleTitle = getSidebarRoleTitle(role);
 
   React.useEffect(() => {
+    // ปิดเมนูด้านข้างบนมือถือเมื่อผู้ใช้กดปุ่ม Escape
     if (!mobileOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      // ตรวจสอบการกดปุ่ม Escape เพื่อปิดลิ้นชักเมนู
       if (event.key === "Escape") {
         setMobileOpen(false);
       }

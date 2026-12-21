@@ -6,6 +6,7 @@ export const FISCAL_YEAR_EXPIRY_WARNING_DAYS = 7;
 // คืนวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD ตามเวลาประเทศไทย (Asia/Bangkok)
 // ใช้ formatToParts เพื่อไม่พึ่งรูปแบบสตริงของแต่ละเบราว์เซอร์/OS
 export function getTodayIsoBangkok(date: Date = new Date()): string {
+  // แปลงวันที่เป็นรูปแบบ YYYY-MM-DD ตามเขตเวลาประเทศไทย
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Bangkok",
     year: "numeric",
@@ -24,6 +25,7 @@ export function getTodayIsoBangkok(date: Date = new Date()): string {
  * ปีงบประมาณไทยเริ่ม 1 ตุลาคม – 30 กันยายน
  */
 export function getCurrentThaiFiscalYear(date: Date = new Date()): number {
+  // คำนวณปีงบประมาณไทย (พ.ศ.) จากวันที่ปัจจุบันตามเวลาไทย
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Bangkok",
     year: "numeric",
@@ -46,6 +48,7 @@ export function getThaiYearRange(
   futureYears = 10,
   referenceDate: Date = new Date()
 ): readonly number[] {
+  // สร้างรายการช่วงปี พ.ศ. แบบไดนามิกสำหรับตัวเลือกปฏิทิน
   const currentCeYear = Number(getTodayIsoBangkok(referenceDate).slice(0, 4));
   const currentBeYear = currentCeYear + 543;
 
@@ -74,8 +77,10 @@ export function getFiscalYearOptions(
   futureYears = 3,
   referenceDate: Date = new Date()
 ): readonly string[] {
+  // สร้างตัวเลือกปีงบประมาณ พ.ศ. โดยอิงจากปีปัจจุบันและปีที่มีอยู่แล้ว
   const currentFiscalYear = getCurrentThaiFiscalYear(referenceDate);
   const maxExistingYear = existingYears.reduce((max, raw) => {
+    // หาปีงบประมาณสูงสุดที่มีอยู่ในระบบ
     const num = Number(raw);
     return Number.isFinite(num) && num > max ? num : max;
   }, currentFiscalYear);
@@ -92,6 +97,7 @@ export function getFiscalYearOptions(
 }
 
 export function formatThaiShortDate(isoDate: string): string {
+  // แปลงวันที่รูปแบบ ISO เป็นวันที่แบบย่อภาษาไทย
   if (!isoDate) return "—";
   const parts = isoDate.split("-");
   if (parts.length !== 3) return isoDate;
@@ -119,6 +125,7 @@ export function formatThaiShortDate(isoDate: string): string {
 }
 
 export function formatBaht(amount: number): string {
+  // จัดรูปแบบตัวเลขจำนวนเงินเป็นสกุลเงินบาทไทย
   return `฿${new Intl.NumberFormat("th-TH", {
     minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
@@ -126,6 +133,7 @@ export function formatBaht(amount: number): string {
 }
 
 export function parseAmountInput(raw: string): number {
+  // แปลงข้อความจำนวนเงินที่ผู้ใช้กรอกเป็นตัวเลข
   const cleaned = raw.replace(/[,\s฿]/g, "");
   if (!cleaned) return Number.NaN;
   return Number(cleaned);
@@ -135,6 +143,7 @@ export function getDefaultDatesForThaiFiscalYear(thaiYear: string): {
   readonly startDate: string;
   readonly endDate: string;
 } {
+  // คำนวณวันเริ่มต้นและวันสิ้นสุดมาตรฐานของปีงบประมาณไทย (1 ต.ค. - 30 ก.ย.)
   if (!thaiYear) {
     return { startDate: "", endDate: "" };
   }
@@ -150,6 +159,7 @@ export function getDefaultDatesForThaiFiscalYear(thaiYear: string): {
 
 // คำนวณส่วนต่างจำนวนวันระหว่างสองวันที่แบบ ISO (YYYY-MM-DD)
 function diffIsoDays(fromIso: string, toIso: string): number | null {
+  // คำนวณจำนวนวันต่างระหว่างวันที่ ISO สองค่า
   const fromMs = Date.parse(`${fromIso}T00:00:00.000Z`);
   const toMs = Date.parse(`${toIso}T00:00:00.000Z`);
   if (Number.isNaN(fromMs) || Number.isNaN(toMs)) return null;
@@ -162,6 +172,7 @@ export function getFiscalYearExpiryAlert(
   warningDays = FISCAL_YEAR_EXPIRY_WARNING_DAYS,
   todayIso: string = getTodayIsoBangkok()
 ): FiscalYearExpiryAlert | null {
+  // ตรวจสถานะปีงบประมาณที่ใช้งานอยู่ว่าใกล้หมดอายุ หมดอายุแล้ว หรือยังไม่ได้เปิดใช้งาน
   const activeYear = fiscalYears.find((item) => item.status === "active");
 
   if (!activeYear) {
