@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { db } from "@/db/drizzle";
+import { tb_facilties } from "@/db/schema/facilities";
 import { tb_users } from "@/db/schema/users";
 import { hashPassword } from "@/lib/auth/password";
 import {
@@ -507,6 +508,26 @@ export async function updateManagedAccount(
 
   if (!existing || !MANAGED_ROLES.has(existing.role)) {
     return { ok: false, status: 404, message: GENERIC_SAVE_ERROR };
+  }
+
+  // หากกำลังระงับสิทธิ์เจ้าหน้าที่ที่ยังดูแลสนามอยู่ ให้แจ้งเตือนให้เปลี่ยนผู้ดูแลสนามก่อน
+  if (existing.role === "staff" && parsed.data.status === "suspended") {
+    const [assignedFacility] = await db
+      .select({
+        facility_id: tb_facilties.facility_id,
+        facility_name: tb_facilties.facility_name,
+      })
+      .from(tb_facilties)
+      .where(eq(tb_facilties.sfaff_id, trimmedId))
+      .limit(1);
+
+    if (assignedFacility) {
+      return {
+        ok: false,
+        status: 409,
+        message: `ไม่สามารถระงับสิทธิ์ได้ เนื่องจากเจ้าหน้าที่ยังดูแลสนาม "${assignedFacility.facility_name}" อยู่ กรุณาเปลี่ยนผู้ดูแลสนามเป็นเจ้าหน้าที่คนอื่นก่อน`,
+      };
+    }
   }
 
   const nextFullName = parsed.data.fullName ?? existing.full_name;

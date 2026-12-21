@@ -3,7 +3,7 @@ import{tb_users} from "./users"
 
 export const tb_facilties = mysqlTable("tb_facilties",{
     facility_id:int().primaryKey().autoincrement(),
-    sfaff_id:varchar({ length: 36 }).notNull().references(() => tb_users.user_id, { onDelete: "restrict" }),
+    sfaff_id:varchar({ length: 36 }).references(() => tb_users.user_id, { onDelete: "restrict" }),
     facility_name:varchar({length:255}).notNull(),
     sport_type:varchar({length:150}).notNull(),
     max_player:int().default(1),

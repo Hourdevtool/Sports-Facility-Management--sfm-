@@ -26,7 +26,7 @@ export interface AccountManagementClientProps {
 async function requestJson<T>(
   url: string,
   method: "POST" | "PATCH",
-  body: unknown
+  body: unknown,
 ): Promise<ApiEnvelope<T>> {
   try {
     const res = await fetch(url, {
@@ -66,7 +66,7 @@ export function AccountManagementClient({
       const res = await requestJson<AccountItemDTO>(
         "/api/admin/accounts",
         "POST",
-        { ...input, role: config.role }
+        { ...input, role: config.role },
       );
       if (!res.ok) {
         notify.error(res.message);
@@ -74,7 +74,7 @@ export function AccountManagementClient({
       }
       return res.data;
     },
-    [config.role]
+    [config.role],
   );
 
   // แก้ไขข้อมูลบัญชี / เปลี่ยนรหัสผ่าน → PATCH /api/admin/accounts/[id]
@@ -89,7 +89,7 @@ export function AccountManagementClient({
           username: input.username,
           committeePosition: input.committeePosition,
           newPassword: input.newPassword,
-        }
+        },
       );
       if (!res.ok) {
         notify.error(res.message);
@@ -97,13 +97,13 @@ export function AccountManagementClient({
       }
       return res.data;
     },
-    []
+    [],
   );
 
   // นำเข้า CSV ทั้งชุด (เบื้องหลังหั่นทีละ 150 ใน Transaction) + ref กันกดซ้ำ
   const handleImportAccounts = React.useCallback(
     async (
-      rows: readonly CreateAccountInput[]
+      rows: readonly CreateAccountInput[],
     ): Promise<readonly AccountItemDTO[] | null> => {
       if (importLockRef.current || rows.length === 0) return null;
       importLockRef.current = true;
@@ -111,7 +111,7 @@ export function AccountManagementClient({
         const res = await requestJson<readonly AccountItemDTO[]>(
           "/api/admin/accounts/import",
           "POST",
-          { role: config.role, rows }
+          { role: config.role, rows },
         );
         if (!res.ok) {
           notify.error(res.message);
@@ -122,19 +122,19 @@ export function AccountManagementClient({
         importLockRef.current = false;
       }
     },
-    [config.role]
+    [config.role],
   );
 
   // สลับสถานะ active / suspended → PATCH /api/admin/accounts/[id]
   const handleToggleAccountStatus = React.useCallback(
     async (
       account: AccountItemDTO,
-      nextStatus: AccountStatus
+      nextStatus: AccountStatus,
     ): Promise<boolean> => {
       const res = await requestJson<AccountItemDTO>(
         `/api/admin/accounts/${encodeURIComponent(account.id)}`,
         "PATCH",
-        { status: nextStatus }
+        { status: nextStatus },
       );
       if (!res.ok) {
         notify.error(res.message);
@@ -142,20 +142,16 @@ export function AccountManagementClient({
       }
       return true;
     },
-    []
+    [],
   );
 
-  // มอบหมายสนามให้เจ้าหน้าที่ → PATCH /api/admin/facilities/assign
+  // มอบหมายหรือปลดสนามให้เจ้าหน้าที่ → PATCH /api/admin/facilities/assign (รองรับ facilityId = null เพื่อปลดให้ว่าง)
   const handleAssignFacility = React.useCallback(
     async (staffId: string, facilityId: number | null): Promise<boolean> => {
-      if (facilityId === null) {
-        notify.error("กรุณาเลือกสนามกีฬาที่ต้องการมอบหมาย");
-        return false;
-      }
-      const res = await requestJson<FacilityOptionDTO>(
+      const res = await requestJson<FacilityOptionDTO | null>(
         "/api/admin/facilities/assign",
         "PATCH",
-        { facilityId, staffId }
+        { facilityId, staffId },
       );
       if (!res.ok) {
         notify.error(res.message);
@@ -163,7 +159,7 @@ export function AccountManagementClient({
       }
       return true;
     },
-    []
+    [],
   );
 
   return (
