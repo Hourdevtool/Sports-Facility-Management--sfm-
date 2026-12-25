@@ -18,7 +18,7 @@ export const tb_facilities_time = mysqlTable("tb_facilities_time",{
     facility_id: int().notNull().references(()=>tb_facilties.facility_id,{onDelete:"restrict"}),
     open_time:datetime().notNull(),
     close_time:datetime().notNull(),
-    satus:boolean().default(true).notNull()  
+    status:boolean().default(true).notNull()  
 })
 
 export const tb_bookings = mysqlTable("tb_bookings",{
