@@ -39,7 +39,8 @@
       "03hazpjfzgugj4qugg3wpa9te",
       "03h8tb2a5ocnem2pf30fujaj0",
       "03hgehhmhf35c6fnhgj0n8j2c",
-      "03hgetgwkon2tt5vw9b2e9uo3"
+      "03hgetgwkon2tt5vw9b2e9uo3",
+      "03hhbsvcvbre088eof3lx9ict"
     ],
     "relationshipIds": [
       "03h8tb2a5z87p3ewpemzmnj6e",
@@ -53,14 +54,15 @@
       "03h8tb2a6a7oddrlk5wnssphu",
       "03h8tb2a9h2ixws8xgrmowvgo",
       "03h8tb2a9mj67sp0cftyfsr3s",
-      "03h8tb2a9mj67sp0cfwvy4if6",
       "03hazpoawcwsyr5i3nzcdji6x",
       "03hazq3f10fmtutcs7u8vj52t",
       "03h8tb2a9mj67sp0cg0w7feyy",
       "03h8tb2a9mj67sp0cg1nhjyj2",
       "03h8tb2a9mj67sp0cfz0ldr3b",
       "03hgert02j9tj0kqda8eq1rw9",
-      "03hgeu6m17dnqpss4z5ghn7tu"
+      "03hgeu6m17dnqpss4z5ghn7tu",
+      "03hhbtpvb625f2j7bn7rcbblm",
+      "03hhbu3ghbaokpher32un65nf"
     ]
   },
   "collections": {
@@ -88,15 +90,13 @@
       "03h8tb2a1q2v5kd78dff2029a": {
         "id": "03h8tb2a1q2v5kd78dff2029a",
         "name": "tb_facilities",
-        "comment": "สนามและการเปิด-ปิด",
+        "comment": "สนาม",
         "columnIds": [
           "03h8tb2a1q2v5kd78dhyxmcfq",
           "03h8tb2a1q2v5kd78dinh6l7j",
           "03h8tb2a1vjqo44vdzpn3exbj",
           "03h8tb2a1vjqo44vdzrhtb79u",
           "03h8tb2a1vjqo44vdztif411l",
-          "03h8tb2a212fdqbpqzseilu2c",
-          "03h8tb2a212fdqbpqzv4wqj4x",
           "03h8tb2a212fdqbpqzwz00abf",
           "03hazng93ju3nct73sphjgyqb"
         ],
@@ -120,8 +120,8 @@
           "03hazrfhkha1ax2077soypi4e"
         ],
         "ui": {
-          "x": 1320,
-          "y": 981.0625,
+          "x": 1325.8034,
+          "y": 1221.1959,
           "color": "#ff0008"
         }
       },
@@ -215,7 +215,7 @@
         "columnIds": [
           "03h8tb2a5iqukc81y79z85ras",
           "03h8tb2a5iqukc81y7dne7tt5",
-          "03h8tb2a5iqukc81y7f3odp01",
+          "03hhbu3gh5u6wdsq3p7pris1w",
           "03h8tb2a5iqukc81y7bcl2dal",
           "03h8tb2a5iqukc81y7goispr6",
           "03h8tb2a5ocnem2pf2vi6ydz7",
@@ -223,8 +223,8 @@
           "03h8tb2a5ocnem2pf305ql81b"
         ],
         "ui": {
-          "x": 2015.7318,
-          "y": 699.561,
+          "x": 1995.7318,
+          "y": 757.208,
           "color": "#00ff69"
         }
       },
@@ -299,6 +299,22 @@
           "x": 140.2438,
           "y": -140.6119
         }
+      },
+      "03hhbsvcvbre088eof3lx9ict": {
+        "id": "03hhbsvcvbre088eof3lx9ict",
+        "name": "tb_facilities_time",
+        "comment": "ตารางเวลาการเปิด-ปิด",
+        "columnIds": [
+          "03hhbt2dabuci3nku5pqfp8sp",
+          "03hhbtpvb0kmrpm81ehta8k42",
+          "03hhbt2dx9k1falph4x5o4r34",
+          "03hhbt2ehxcx35lnsdsb1kmob",
+          "03hhbt2f31cvo7fezkmgggyho"
+        ],
+        "ui": {
+          "x": 1373.6279,
+          "y": 958.211
+        }
       }
     },
     "tableColumnEntities": {
@@ -356,7 +372,7 @@
       "03hazmrh1mm1yrcrcs0s8pr67": {
         "id": "03hazmrh1mm1yrcrcs0s8pr67",
         "tableId": "03h8tb2a0nr078hwby5yq1d91",
-        "name": "ctr=eated_at",
+        "name": "created_at",
         "dataType": "DATETIME",
         "options": 0
       },
@@ -394,22 +410,6 @@
         "name": "max_players",
         "dataType": "INT",
         "default": "20",
-        "options": 8
-      },
-      "03h8tb2a212fdqbpqzseilu2c": {
-        "id": "03h8tb2a212fdqbpqzseilu2c",
-        "tableId": "03h8tb2a1q2v5kd78dff2029a",
-        "name": "open_time",
-        "dataType": "TIME",
-        "default": "'06:00:00'",
-        "options": 8
-      },
-      "03h8tb2a212fdqbpqzv4wqj4x": {
-        "id": "03h8tb2a212fdqbpqzv4wqj4x",
-        "tableId": "03h8tb2a1q2v5kd78dff2029a",
-        "name": "close_time",
-        "dataType": "TIME",
-        "default": "'21:00:00'",
         "options": 8
       },
       "03h8tb2a212fdqbpqzwz00abf": {
@@ -768,13 +768,6 @@
         "dataType": "INT",
         "options": 8
       },
-      "03h8tb2a5iqukc81y7f3odp01": {
-        "id": "03h8tb2a5iqukc81y7f3odp01",
-        "tableId": "03h8tb2a5iqukc81y78bsn0pn",
-        "name": "facility_id",
-        "dataType": "INT",
-        "options": 8
-      },
       "03h8tb2a5iqukc81y7goispr6": {
         "id": "03h8tb2a5iqukc81y7goispr6",
         "tableId": "03h8tb2a5iqukc81y78bsn0pn",
@@ -804,6 +797,13 @@
         "name": "checkin_time",
         "dataType": "DATETIME",
         "options": 0
+      },
+      "03hhbu3gh5u6wdsq3p7pris1w": {
+        "id": "03hhbu3gh5u6wdsq3p7pris1w",
+        "tableId": "03h8tb2a5iqukc81y78bsn0pn",
+        "name": "time_id",
+        "dataType": "int",
+        "options": 8
       },
       "03h8tb2a5ocnem2pf33o7i3zh": {
         "id": "03h8tb2a5ocnem2pf33o7i3zh",
@@ -983,6 +983,42 @@
         "name": "uploaded_at",
         "dataType": "DATETIME",
         "options": 0
+      },
+      "03hhbt2dabuci3nku5pqfp8sp": {
+        "id": "03hhbt2dabuci3nku5pqfp8sp",
+        "tableId": "03hhbsvcvbre088eof3lx9ict",
+        "name": "time_id",
+        "dataType": "int",
+        "options": 10
+      },
+      "03hhbt2dx9k1falph4x5o4r34": {
+        "id": "03hhbt2dx9k1falph4x5o4r34",
+        "tableId": "03hhbsvcvbre088eof3lx9ict",
+        "name": "open_time",
+        "dataType": "TIME",
+        "options": 0
+      },
+      "03hhbt2ehxcx35lnsdsb1kmob": {
+        "id": "03hhbt2ehxcx35lnsdsb1kmob",
+        "tableId": "03hhbsvcvbre088eof3lx9ict",
+        "name": "close_time",
+        "dataType": "TIME",
+        "options": 0
+      },
+      "03hhbt2f31cvo7fezkmgggyho": {
+        "id": "03hhbt2f31cvo7fezkmgggyho",
+        "tableId": "03hhbsvcvbre088eof3lx9ict",
+        "name": "status",
+        "dataType": "BOOLEAN",
+        "default": "TRUE",
+        "options": 0
+      },
+      "03hhbtpvb0kmrpm81ehta8k42": {
+        "id": "03hhbtpvb0kmrpm81ehta8k42",
+        "tableId": "03hhbsvcvbre088eof3lx9ict",
+        "name": "facility_id",
+        "dataType": "INT",
+        "options": 8
       }
     },
     "relationshipEntities": {
@@ -1184,24 +1220,6 @@
           ]
         }
       },
-      "03h8tb2a9mj67sp0cfwvy4if6": {
-        "id": "03h8tb2a9mj67sp0cfwvy4if6",
-        "relationshipType": 4,
-        "onDelete": 1,
-        "onUpdate": 1,
-        "start": {
-          "tableId": "03h8tb2a1q2v5kd78dff2029a",
-          "columnIds": [
-            "03h8tb2a1q2v5kd78dhyxmcfq"
-          ]
-        },
-        "end": {
-          "tableId": "03h8tb2a5iqukc81y78bsn0pn",
-          "columnIds": [
-            "03h8tb2a5iqukc81y7f3odp01"
-          ]
-        }
-      },
       "03h8tb2a9mj67sp0cfz0ldr3b": {
         "id": "03h8tb2a9mj67sp0cfz0ldr3b",
         "relationshipType": 4,
@@ -1325,6 +1343,42 @@
           "tableId": "03hgetgwkon2tt5vw9b2e9uo3",
           "columnIds": [
             "03hgeu6m17dnqpss4z4tjkll3"
+          ]
+        }
+      },
+      "03hhbtpvb625f2j7bn7rcbblm": {
+        "id": "03hhbtpvb625f2j7bn7rcbblm",
+        "relationshipType": 16,
+        "onDelete": 1,
+        "onUpdate": 1,
+        "start": {
+          "tableId": "03h8tb2a1q2v5kd78dff2029a",
+          "columnIds": [
+            "03h8tb2a1q2v5kd78dhyxmcfq"
+          ]
+        },
+        "end": {
+          "tableId": "03hhbsvcvbre088eof3lx9ict",
+          "columnIds": [
+            "03hhbtpvb0kmrpm81ehta8k42"
+          ]
+        }
+      },
+      "03hhbu3ghbaokpher32un65nf": {
+        "id": "03hhbu3ghbaokpher32un65nf",
+        "relationshipType": 16,
+        "onDelete": 1,
+        "onUpdate": 1,
+        "start": {
+          "tableId": "03hhbsvcvbre088eof3lx9ict",
+          "columnIds": [
+            "03hhbt2dabuci3nku5pqfp8sp"
+          ]
+        },
+        "end": {
+          "tableId": "03h8tb2a5iqukc81y78bsn0pn",
+          "columnIds": [
+            "03hhbu3gh5u6wdsq3p7pris1w"
           ]
         }
       }
