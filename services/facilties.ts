@@ -1,14 +1,26 @@
 import "server-only";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db/drizzle";
-import { tb_bookings, tb_facilties } from "@/db/schema/facilities";
+import {
+  tb_bookings,
+  tb_facilities_time,
+  tb_facilties,
+} from "@/db/schema/facilities";
 import { tb_users } from "@/db/schema/users";
+import {
+  FACILITY_TIME_PATTERN,
+  hasAnyTimeSlotOverlap,
+  MAX_FACILITY_TIME_SLOTS,
+  sortTimeSlots,
+} from "@/lib/facilities/time-slots";
 import { deleteUploadedFile, isSafeUploadPath } from "@/lib/uploads";
 import type { FacilityOptionDTO } from "@/types/account";
 import type { ServiceResult } from "@/types/auth";
 import type {
   FacilityItemDTO,
   FacilityStatus,
+  FacilityTimeSlotDTO,
+  FacilityTimeSlotInput,
   UpsertFacilityInput,
 } from "@/types/facility";
 
@@ -26,8 +38,6 @@ const FACILITY_DETAIL_COLUMNS = {
   facility_name: tb_facilties.facility_name,
   sport_type: tb_facilties.sport_type,
   max_player: tb_facilties.max_player,
-  open_time: tb_facilties.open_time,
-  close_time: tb_facilties.close_time,
   status: tb_facilties.status,
   facility_imgpath: tb_facilties.facility_imgpath,
   update_at: tb_facilties.update_at,
@@ -39,8 +49,8 @@ const GENERIC_FACILITY_ERROR =
   "ไม่สามารถดำเนินการได้ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง";
 const STAFF_ALREADY_ASSIGNED_ERROR =
   "เจ้าหน้าที่คนนี้ดูแลสนามอื่นอยู่แล้ว กรุณาเปลี่ยนเจ้าหน้าที่สนามเดิมให้ว่างก่อน";
-
-const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const BOOKED_SLOT_DELETE_ERROR =
+  "ไม่สามารถลบบางช่วงเวลาได้ เนื่องจากมีประวัติการจองเชื่อมอยู่ แนะนำให้ปิดการใช้งานช่วงเวลานั้นแทน";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   // ตรวจสอบว่าค่าที่รับมาเป็น plain object หรือไม่
@@ -70,7 +80,7 @@ function formatTimeHHMM(value: Date): string {
 
 function parseTimeToDate(raw: string): Date | null {
   // แปลงข้อความเวลา HH:MM เป็น Date เพื่อบันทึกลงฐานข้อมูล
-  const match = TIME_PATTERN.exec(raw.trim());
+  const match = FACILITY_TIME_PATTERN.exec(raw.trim());
   if (!match) return null;
   const hours = Number.parseInt(match[1] ?? "0", 10);
   const minutes = Number.parseInt(match[2] ?? "0", 10);
@@ -95,8 +105,76 @@ function parseSafeImagePath(raw: unknown): string | null | undefined {
   return trimmed;
 }
 
+function parseTimeSlotsInput(
+  rawSlots: unknown
+): { ok: true; data: readonly FacilityTimeSlotInput[] } | { ok: false; message: string } {
+  // ตรวจสอบรายการช่วงเวลาเปิดให้บริการของสนามและป้องกันช่วงเวลาซ้อนทับกัน
+  if (
+    !Array.isArray(rawSlots) ||
+    rawSlots.length === 0 ||
+    rawSlots.length > MAX_FACILITY_TIME_SLOTS
+  ) {
+    return { ok: false, message: GENERIC_FACILITY_ERROR };
+  }
+
+  const parsedSlots: FacilityTimeSlotInput[] = [];
+  const seenIds = new Set<number>();
+
+  for (const item of rawSlots) {
+    if (!isPlainObject(item)) {
+      return { ok: false, message: GENERIC_FACILITY_ERROR };
+    }
+
+    let id: number | null = null;
+    if (item.id !== undefined && item.id !== null) {
+      const parsedId = parsePositiveIntId(item.id);
+      if (!parsedId || seenIds.has(parsedId)) {
+        return { ok: false, message: GENERIC_FACILITY_ERROR };
+      }
+      seenIds.add(parsedId);
+      id = parsedId;
+    }
+
+    const openTime =
+      typeof item.openTime === "string" ? item.openTime.trim() : "";
+    const closeTime =
+      typeof item.closeTime === "string" ? item.closeTime.trim() : "";
+    const isActive =
+      item.isActive === undefined
+        ? true
+        : typeof item.isActive === "boolean"
+          ? item.isActive
+          : null;
+
+    if (
+      !FACILITY_TIME_PATTERN.test(openTime) ||
+      !FACILITY_TIME_PATTERN.test(closeTime) ||
+      closeTime <= openTime ||
+      isActive === null
+    ) {
+      return { ok: false, message: GENERIC_FACILITY_ERROR };
+    }
+
+    parsedSlots.push({
+      id,
+      openTime,
+      closeTime,
+      isActive,
+    });
+  }
+
+  if (hasAnyTimeSlotOverlap(parsedSlots)) {
+    return {
+      ok: false,
+      message: "มีช่วงเวลาที่ซ้อนทับกัน กรุณาตรวจสอบช่วงเวลาเปิด–ปิดอีกครั้ง",
+    };
+  }
+
+  return { ok: true, data: sortTimeSlots(parsedSlots) };
+}
+
 function parseUpsertFacilityInput(
-  rawInput: unknown,
+  rawInput: unknown
 ): { ok: true; data: UpsertFacilityInput } | { ok: false; message: string } {
   // ตรวจสอบความถูกต้องของข้อมูลสำหรับสร้างหรือแก้ไขสนามกีฬา
   if (!isPlainObject(rawInput)) {
@@ -113,10 +191,6 @@ function parseUpsertFacilityInput(
       : typeof rawStaffId === "string"
         ? rawStaffId.trim() || null
         : undefined;
-  const openTime =
-    typeof rawInput.openTime === "string" ? rawInput.openTime.trim() : "";
-  const closeTime =
-    typeof rawInput.closeTime === "string" ? rawInput.closeTime.trim() : "";
   const status = parseStatus(rawInput.status ?? "open");
   const imageUrl = parseSafeImagePath(rawInput.imageUrl);
 
@@ -138,13 +212,6 @@ function parseUpsertFacilityInput(
     return { ok: false, message: GENERIC_FACILITY_ERROR };
   }
   if (
-    !TIME_PATTERN.test(openTime) ||
-    !TIME_PATTERN.test(closeTime) ||
-    closeTime <= openTime
-  ) {
-    return { ok: false, message: GENERIC_FACILITY_ERROR };
-  }
-  if (
     !status ||
     imageUrl === undefined ||
     staffId === undefined ||
@@ -153,14 +220,18 @@ function parseUpsertFacilityInput(
     return { ok: false, message: GENERIC_FACILITY_ERROR };
   }
 
+  const slotsResult = parseTimeSlotsInput(rawInput.timeSlots);
+  if (!slotsResult.ok) {
+    return slotsResult;
+  }
+
   return {
     ok: true,
     data: {
       name,
       sportType,
       maxPlayers,
-      openTime,
-      closeTime,
+      timeSlots: slotsResult.data,
       status,
       imageUrl,
       staffId,
@@ -185,28 +256,28 @@ function toFacilityOptionDTO(row: {
   };
 }
 
-function toFacilityItemDTO(row: {
-  readonly facility_id: number;
-  readonly sfaff_id: string | null;
-  readonly facility_name: string;
-  readonly sport_type: string;
-  readonly max_player: number | null;
-  readonly open_time: Date;
-  readonly close_time: Date;
-  readonly status: boolean;
-  readonly facility_imgpath: string | null;
-  readonly update_at: Date | null;
-  readonly staff_full_name: string | null;
-  readonly staff_status: boolean | null;
-}): FacilityItemDTO {
-  // แปลงข้อมูลสนามแบบละเอียดเป็น FacilityItemDTO
+function toFacilityItemDTO(
+  row: {
+    readonly facility_id: number;
+    readonly sfaff_id: string | null;
+    readonly facility_name: string;
+    readonly sport_type: string;
+    readonly max_player: number | null;
+    readonly status: boolean;
+    readonly facility_imgpath: string | null;
+    readonly update_at: Date | null;
+    readonly staff_full_name: string | null;
+    readonly staff_status: boolean | null;
+  },
+  timeSlots: readonly FacilityTimeSlotDTO[]
+): FacilityItemDTO {
+  // แปลงข้อมูลสนามแบบละเอียดและช่วงเวลาเปิดให้บริการเป็น FacilityItemDTO
   return {
     id: row.facility_id,
     name: row.facility_name,
     sportType: row.sport_type,
     maxPlayers: row.max_player ?? 1,
-    openTime: formatTimeHHMM(row.open_time),
-    closeTime: formatTimeHHMM(row.close_time),
+    timeSlots,
     status: row.status ? "open" : "maintenance",
     imageUrl: row.facility_imgpath ?? null,
     staffId: row.sfaff_id ?? null,
@@ -221,10 +292,65 @@ function toFacilityItemDTO(row: {
   };
 }
 
+async function loadFacilityTimeSlotsMap(
+  facilityIds: readonly number[]
+): Promise<ReadonlyMap<number, readonly FacilityTimeSlotDTO[]>> {
+  // ดึงรายการช่วงเวลาเปิดให้บริการของสนามทั้งหมดที่ระบุพร้อมสถานะการมีประวัติจอง
+  const map = new Map<number, FacilityTimeSlotDTO[]>();
+  if (facilityIds.length === 0) return map;
+
+  const slotRows = await db
+    .select({
+      time_id: tb_facilities_time.time_id,
+      facility_id: tb_facilities_time.facility_id,
+      open_time: tb_facilities_time.open_time,
+      close_time: tb_facilities_time.close_time,
+      status: tb_facilities_time.status,
+    })
+    .from(tb_facilities_time)
+    .where(inArray(tb_facilities_time.facility_id, [...facilityIds]))
+    .orderBy(
+      asc(tb_facilities_time.open_time),
+      asc(tb_facilities_time.time_id)
+    );
+
+  if (slotRows.length === 0) return map;
+
+  const timeIds = slotRows.map((slot) => slot.time_id);
+  const bookedRows = await db
+    .selectDistinct({ time_id: tb_bookings.time_id })
+    .from(tb_bookings)
+    .where(inArray(tb_bookings.time_id, timeIds));
+
+  const bookedTimeIdSet = new Set(bookedRows.map((row) => row.time_id));
+
+  for (const row of slotRows) {
+    const dto: FacilityTimeSlotDTO = {
+      id: row.time_id,
+      openTime: formatTimeHHMM(row.open_time),
+      closeTime: formatTimeHHMM(row.close_time),
+      isActive: row.status,
+      hasBookings: bookedTimeIdSet.has(row.time_id),
+    };
+    const existingList = map.get(row.facility_id);
+    if (existingList) {
+      existingList.push(dto);
+    } else {
+      map.set(row.facility_id, [dto]);
+    }
+  }
+
+  for (const [key, list] of map) {
+    map.set(key, sortTimeSlots(list));
+  }
+
+  return map;
+}
+
 async function getFacilityById(
-  facilityId: number,
+  facilityId: number
 ): Promise<FacilityItemDTO | null> {
-  // ดึงข้อมูลสนามกีฬารายสนามตามรหัสสนาม
+  // ดึงข้อมูลสนามกีฬารายสนามพร้อมช่วงเวลาเปิดให้บริการทั้งหมด
   const [row] = await db
     .select(FACILITY_DETAIL_COLUMNS)
     .from(tb_facilties)
@@ -232,7 +358,10 @@ async function getFacilityById(
     .where(eq(tb_facilties.facility_id, facilityId))
     .limit(1);
 
-  return row ? toFacilityItemDTO(row) : null;
+  if (!row) return null;
+
+  const slotsMap = await loadFacilityTimeSlotsMap([facilityId]);
+  return toFacilityItemDTO(row, slotsMap.get(facilityId) ?? []);
 }
 
 async function verifyActiveStaff(staffId: string): Promise<boolean> {
@@ -281,21 +410,30 @@ async function findOtherFacilityByStaff(
 export async function listFacilities(): Promise<
   ServiceResult<readonly FacilityItemDTO[]>
 > {
-  // ดึงรายการสนามกีฬาทั้งหมดพร้อมข้อมูลผู้ดูแล
+  // ดึงรายการสนามกีฬาทั้งหมดพร้อมข้อมูลผู้ดูแลและช่วงเวลาเปิดให้บริการ
   const rows = await db
     .select(FACILITY_DETAIL_COLUMNS)
     .from(tb_facilties)
     .leftJoin(tb_users, eq(tb_facilties.sfaff_id, tb_users.user_id))
     .orderBy(asc(tb_facilties.facility_id));
 
-  return { ok: true, data: rows.map(toFacilityItemDTO) };
+  const slotsMap = await loadFacilityTimeSlotsMap(
+    rows.map((row) => row.facility_id)
+  );
+
+  return {
+    ok: true,
+    data: rows.map((row) =>
+      toFacilityItemDTO(row, slotsMap.get(row.facility_id) ?? [])
+    ),
+  };
 }
 
-// สร้างสนามกีฬาใหม่
+// สร้างสนามกีฬาใหม่พร้อมช่วงเวลาเปิดให้บริการหลายช่วง
 export async function createFacility(
-  rawInput: unknown,
+  rawInput: unknown
 ): Promise<ServiceResult<FacilityItemDTO>> {
-  // สร้างสนามกีฬาใหม่พร้อมตรวจสอบสิทธิ์ผู้ดูแลสนาม
+  // สร้างสนามกีฬาใหม่และบันทึกช่วงเวลาเปิดให้บริการลง tb_facilities_time
   const parsed = parseUpsertFacilityInput(rawInput);
   if (!parsed.ok) {
     return { ok: false, status: 400, message: parsed.message };
@@ -321,28 +459,56 @@ export async function createFacility(
     }
   }
 
-  const openDate = parseTimeToDate(input.openTime);
-  const closeDate = parseTimeToDate(input.closeTime);
-  if (!openDate || !closeDate) {
-    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+  const resolvedSlots: {
+    readonly openDate: Date;
+    readonly closeDate: Date;
+    readonly isActive: boolean;
+  }[] = [];
+
+  for (const slot of input.timeSlots) {
+    const openDate = parseTimeToDate(slot.openTime);
+    const closeDate = parseTimeToDate(slot.closeTime);
+    if (!openDate || !closeDate) {
+      return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+    }
+    resolvedSlots.push({
+      openDate,
+      closeDate,
+      isActive: slot.isActive,
+    });
   }
 
-  const [inserted] = await db
-    .insert(tb_facilties)
-    .values({
-      sfaff_id: input.staffId,
-      facility_name: input.name,
-      sport_type: input.sportType,
-      max_player: input.maxPlayers,
-      open_time: openDate,
-      close_time: closeDate,
-      status: input.status === "open",
-      facility_imgpath: input.imageUrl,
-      update_at: new Date(),
-    })
-    .$returningId();
+  const now = new Date();
+  const facilityId = await db.transaction(async (tx) => {
+    // บันทึกข้อมูลสนามหลักและช่วงเวลาทั้งหมดใน transaction เดียว
+    const [inserted] = await tx
+      .insert(tb_facilties)
+      .values({
+        sfaff_id: input.staffId,
+        facility_name: input.name,
+        sport_type: input.sportType,
+        max_player: input.maxPlayers,
+        status: input.status === "open",
+        facility_imgpath: input.imageUrl,
+        update_at: now,
+      })
+      .$returningId();
 
-  const facilityId = inserted?.facility_id;
+    const createdId = inserted?.facility_id;
+    if (!createdId) return null;
+
+    await tx.insert(tb_facilities_time).values(
+      resolvedSlots.map((slot) => ({
+        facility_id: createdId,
+        open_time: slot.openDate,
+        close_time: slot.closeDate,
+        status: slot.isActive,
+      }))
+    );
+
+    return createdId;
+  });
+
   if (!facilityId) {
     return { ok: false, status: 500, message: GENERIC_FACILITY_ERROR };
   }
@@ -358,9 +524,9 @@ export async function createFacility(
 // แก้ไขข้อมูลสนามหรือสลับสถานะ (รองรับทั้ง full update และ status-only patch)
 export async function updateFacility(
   rawId: unknown,
-  rawInput: unknown,
+  rawInput: unknown
 ): Promise<ServiceResult<FacilityItemDTO>> {
-  // แก้ไขข้อมูลสนามกีฬาหรือสลับสถานะเปิด-ปิดปรับปรุง
+  // แก้ไขข้อมูลสนามกีฬา ช่วงเวลาเปิดให้บริการ หรือสลับสถานะเปิด-ปิดปรับปรุง
   const facilityId = parsePositiveIntId(rawId);
   if (!facilityId || !isPlainObject(rawInput)) {
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
@@ -371,7 +537,7 @@ export async function updateFacility(
     return { ok: false, status: 404, message: GENERIC_FACILITY_ERROR };
   }
 
-  // กรณีสลับสถานะอย่างเดียว
+  // กรณีสลับสถานะสนามหลักอย่างเดียว
   const keys = Object.keys(rawInput);
   if (keys.length === 1 && keys[0] === "status") {
     const nextStatus = parseStatus(rawInput.status);
@@ -423,26 +589,135 @@ export async function updateFacility(
     }
   }
 
-  const openDate = parseTimeToDate(input.openTime);
-  const closeDate = parseTimeToDate(input.closeTime);
-  if (!openDate || !closeDate) {
-    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+  const resolvedSlots: {
+    readonly id: number | null;
+    readonly openDate: Date;
+    readonly closeDate: Date;
+    readonly isActive: boolean;
+  }[] = [];
+
+  for (const slot of input.timeSlots) {
+    const openDate = parseTimeToDate(slot.openTime);
+    const closeDate = parseTimeToDate(slot.closeTime);
+    if (!openDate || !closeDate) {
+      return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+    }
+    resolvedSlots.push({
+      id: slot.id ?? null,
+      openDate,
+      closeDate,
+      isActive: slot.isActive,
+    });
   }
 
-  await db
-    .update(tb_facilties)
-    .set({
-      sfaff_id: input.staffId,
-      facility_name: input.name,
-      sport_type: input.sportType,
-      max_player: input.maxPlayers,
-      open_time: openDate,
-      close_time: closeDate,
-      status: input.status === "open",
-      facility_imgpath: input.imageUrl,
-      update_at: new Date(),
-    })
-    .where(eq(tb_facilties.facility_id, facilityId));
+  const existingSlotMap = new Map(
+    existing.timeSlots.map((slot) => [slot.id, slot])
+  );
+
+  for (const slot of resolvedSlots) {
+    if (slot.id !== null && !existingSlotMap.has(slot.id)) {
+      return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+    }
+  }
+
+  const incomingIds = new Set(
+    resolvedSlots
+      .map((slot) => slot.id)
+      .filter((id): id is number => id !== null)
+  );
+  const removedSlots = existing.timeSlots.filter(
+    (slot) => !incomingIds.has(slot.id)
+  );
+
+  if (removedSlots.some((slot) => slot.hasBookings)) {
+    return {
+      ok: false,
+      status: 409,
+      message: BOOKED_SLOT_DELETE_ERROR,
+    };
+  }
+
+  const removedIds = removedSlots.map((slot) => slot.id);
+  const now = new Date();
+
+  const txOutcome = await db.transaction(async (tx) => {
+    // ตรวจสอบซ้ำระดับ transaction เพื่อป้องกันการลบช่วงเวลาที่มีการจองเข้ามาพร้อมกัน
+    if (removedIds.length > 0) {
+      const [concurrentBooking] = await tx
+        .select({ booking_id: tb_bookings.booking_id })
+        .from(tb_bookings)
+        .where(inArray(tb_bookings.time_id, removedIds))
+        .limit(1);
+
+      if (concurrentBooking) {
+        return "booked_conflict" as const;
+      }
+
+      await tx
+        .delete(tb_facilities_time)
+        .where(
+          and(
+            eq(tb_facilities_time.facility_id, facilityId),
+            inArray(tb_facilities_time.time_id, removedIds)
+          )
+        );
+    }
+
+    await tx
+      .update(tb_facilties)
+      .set({
+        sfaff_id: input.staffId,
+        facility_name: input.name,
+        sport_type: input.sportType,
+        max_player: input.maxPlayers,
+        status: input.status === "open",
+        facility_imgpath: input.imageUrl,
+        update_at: now,
+      })
+      .where(eq(tb_facilties.facility_id, facilityId));
+
+    const slotsToUpdate = resolvedSlots.filter(
+      (slot): slot is typeof slot & { readonly id: number } => slot.id !== null
+    );
+    const slotsToInsert = resolvedSlots.filter((slot) => slot.id === null);
+
+    for (const slot of slotsToUpdate) {
+      await tx
+        .update(tb_facilities_time)
+        .set({
+          open_time: slot.openDate,
+          close_time: slot.closeDate,
+          status: slot.isActive,
+        })
+        .where(
+          and(
+            eq(tb_facilities_time.time_id, slot.id),
+            eq(tb_facilities_time.facility_id, facilityId)
+          )
+        );
+    }
+
+    if (slotsToInsert.length > 0) {
+      await tx.insert(tb_facilities_time).values(
+        slotsToInsert.map((slot) => ({
+          facility_id: facilityId,
+          open_time: slot.openDate,
+          close_time: slot.closeDate,
+          status: slot.isActive,
+        }))
+      );
+    }
+
+    return "ok" as const;
+  });
+
+  if (txOutcome === "booked_conflict") {
+    return {
+      ok: false,
+      status: 409,
+      message: BOOKED_SLOT_DELETE_ERROR,
+    };
+  }
 
   // ลบไฟล์รูปเก่าออกจากโฟลเดอร์เมื่อมีการเปลี่ยนรูปหรือลบรูปออก
   if (existing.imageUrl && existing.imageUrl !== input.imageUrl) {
@@ -457,11 +732,72 @@ export async function updateFacility(
   return { ok: true, data: updated };
 }
 
-// ลบสนามกีฬา (ตรวจประวัติการจองก่อนเพื่อไม่ให้ติด FK)
+// เปิดหรือปิดรับจองช่วงเวลาใดช่วงเวลาหนึ่งแบบรวดเร็ว
+export async function toggleFacilityTimeSlotStatus(
+  rawFacilityId: unknown,
+  rawTimeId: unknown,
+  rawInput: unknown
+): Promise<ServiceResult<FacilityItemDTO>> {
+  // สลับสถานะเปิด-ปิดรับจองเฉพาะช่วงเวลาที่ระบุของสนาม
+  const facilityId = parsePositiveIntId(rawFacilityId);
+  const timeId = parsePositiveIntId(rawTimeId);
+  if (
+    !facilityId ||
+    !timeId ||
+    !isPlainObject(rawInput) ||
+    typeof rawInput.isActive !== "boolean"
+  ) {
+    return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
+  }
+
+  const [existingSlot] = await db
+    .select({ time_id: tb_facilities_time.time_id })
+    .from(tb_facilities_time)
+    .where(
+      and(
+        eq(tb_facilities_time.time_id, timeId),
+        eq(tb_facilities_time.facility_id, facilityId)
+      )
+    )
+    .limit(1);
+
+  if (!existingSlot) {
+    return { ok: false, status: 404, message: GENERIC_FACILITY_ERROR };
+  }
+
+  const nextActive = rawInput.isActive;
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    // อัปเดตสถานะของช่วงเวลาและเวลาแก้ไขล่าสุดของสนาม
+    await tx
+      .update(tb_facilities_time)
+      .set({ status: nextActive })
+      .where(
+        and(
+          eq(tb_facilities_time.time_id, timeId),
+          eq(tb_facilities_time.facility_id, facilityId)
+        )
+      );
+
+    await tx
+      .update(tb_facilties)
+      .set({ update_at: now })
+      .where(eq(tb_facilties.facility_id, facilityId));
+  });
+
+  const updated = await getFacilityById(facilityId);
+  if (!updated) {
+    return { ok: false, status: 500, message: GENERIC_FACILITY_ERROR };
+  }
+
+  return { ok: true, data: updated };
+}
+
+// ลบสนามกีฬา (ตรวจประวัติการจองผ่าน tb_facilities_time ก่อนเพื่อไม่ให้ติด FK)
 export async function deleteFacility(
-  rawId: unknown,
+  rawId: unknown
 ): Promise<ServiceResult<{ readonly id: number }>> {
-  // ลบสนามกีฬาและไฟล์รูปภาพหากไม่มีประวัติการจองเชื่อมอยู่
+  // ลบสนามกีฬา ช่วงเวลาของสนาม และไฟล์รูปภาพหากไม่มีประวัติการจองเชื่อมอยู่
   const facilityId = parsePositiveIntId(rawId);
   if (!facilityId) {
     return { ok: false, status: 400, message: GENERIC_FACILITY_ERROR };
@@ -475,7 +811,11 @@ export async function deleteFacility(
   const [linkedBooking] = await db
     .select({ booking_id: tb_bookings.booking_id })
     .from(tb_bookings)
-    .where(eq(tb_bookings.facility_id, facilityId))
+    .innerJoin(
+      tb_facilities_time,
+      eq(tb_bookings.time_id, tb_facilities_time.time_id)
+    )
+    .where(eq(tb_facilities_time.facility_id, facilityId))
     .limit(1);
 
   if (linkedBooking) {
@@ -487,7 +827,16 @@ export async function deleteFacility(
     };
   }
 
-  await db.delete(tb_facilties).where(eq(tb_facilties.facility_id, facilityId));
+  await db.transaction(async (tx) => {
+    // ลบรายการช่วงเวลาของสนามก่อนลบข้อมูลสนามหลักตามข้อจำกัด restrict FK
+    await tx
+      .delete(tb_facilities_time)
+      .where(eq(tb_facilities_time.facility_id, facilityId));
+
+    await tx
+      .delete(tb_facilties)
+      .where(eq(tb_facilties.facility_id, facilityId));
+  });
 
   // ลบไฟล์รูปของสนามออกจากโฟลเดอร์ด้วยเพื่อไม่ให้มีไฟล์ค้าง
   if (existing.imageUrl) {
@@ -513,7 +862,7 @@ export async function listFacilityOptions(): Promise<
 // มอบหมาย/เปลี่ยน/ปลดเจ้าหน้าที่ผู้รับผิดชอบสนาม (1 สนาม : 1 เจ้าหน้าที่; facilityId = null เพื่อปลดให้ว่าง)
 export async function assignStaffToFacility(
   rawInput: unknown,
-  overrideStaffId?: string,
+  overrideStaffId?: string
 ): Promise<ServiceResult<FacilityOptionDTO | null>> {
   // มอบหมาย เปลี่ยน หรือปลดเจ้าหน้าที่ผู้ดูแลสนาม
   if (!isPlainObject(rawInput)) {

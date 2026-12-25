@@ -21,6 +21,7 @@ export async function PATCH(
     const guard = await guardProtectedJson(req, {
       roles: ["admin"],
       rateLimit: { key: "admin:facilities:update", limit: 30, windowMs: 60_000 },
+      maxBytes: 16_384,
     });
     if (!guard.ok) return guard.response;
 
