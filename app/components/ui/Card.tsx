@@ -5,7 +5,7 @@ import {
   CardVariant,
   CardSize,
   CardFont,
-} from "@/types/ui/Card";
+} from "@/app/types/Card";
 
 // สไตล์พื้นฐานของการ์ด
 const baseCardStyles =
@@ -108,7 +108,6 @@ export function Card({
   className = "",
   ...props
 }: CardProps) {
-  // แสดงการ์ดพื้นฐานพร้อมจัดสไตล์ขนาดและธีมสี
   return (
     <div
       className={`${baseCardStyles} ${sizeStyles[size]} ${variantStyles[variant]} ${fontStyles[fontFamily]} ${className}`}
@@ -139,7 +138,6 @@ export function StatCard({
   className = "",
   ...props
 }: StatCardProps) {
-  // แสดงการ์ดสถิติพร้อมไอคอน หัวข้อ ตัวเลข และหน่วยนับ
   const iconColor = iconClassName || defaultIconColors[variant];
   const titleColor = titleClassName || defaultTitleColors[variant];
   const valueColor = valueClassName || defaultValueColors[variant];
