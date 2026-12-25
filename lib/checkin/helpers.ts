@@ -65,9 +65,31 @@ export function parseTimeToMinutes(timeStr: string): number {
   return hours * 60 + minutes;
 }
 
+export function getBangkokMinutes(date: Date = new Date()): number {
+  // คืนค่านับเวลาอ้างอิงเป็นนาทีของวันปัจจุบันตามเขตเวลา Asia/Bangkok
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Bangkok",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const hourRaw = Number(parts.find((part) => part.type === "hour")?.value ?? 0);
+  const minuteRaw = Number(
+    parts.find((part) => part.type === "minute")?.value ?? 0
+  );
+  const hour = Number.isNaN(hourRaw) ? 0 : hourRaw % 24;
+  const minute = Number.isNaN(minuteRaw) ? 0 : minuteRaw;
+  return hour * 60 + minute;
+}
+
 export function getReferenceMinutes(now: Date = new Date()): number {
   // คืนค่านับเวลาอ้างอิงเป็นนาทีของวันปัจจุบัน
-  return now.getHours() * 60 + now.getMinutes();
+  return getBangkokMinutes(now);
+}
+
+export function isValidTimeHHMM(value: string): boolean {
+  // ตรวจสอบรูปแบบเวลา HH:mm ในช่วง 00:00 - 23:59
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
 export function getCurrentActiveSlot(
@@ -159,14 +181,43 @@ export function sortBookingsForCounter(
   });
 }
 
-export function formatThaiDateLabel(date: Date = new Date()): string {
-  // แปลงวันที่ปัจจุบันเป็นข้อความภาษาไทยสำหรับส่วนหัวหน้าเช็กอิน
-  return date.toLocaleDateString("th-TH", {
+export function findNextAvailableSlot(
+  slots: readonly FacilityTimeSlotOption[],
+  bookings: readonly StaffBookingItem[],
+  requiredPlayers: number,
+  maxPlayers: number,
+  excludeSlotId?: number
+): FacilityTimeSlotOption | null {
+  // ค้นหารอบเวลาที่เปิดใช้งานถัดไปซึ่งมีความจุคงเหลือเพียงพอสำหรับจำนวนผู้เข้าใช้งาน
+  return (
+    slots.find((slot) => {
+      if (!slot.isActive || slot.timeSlotId === excludeSlotId) {
+        return false;
+      }
+      const occupancy = computeSlotOccupancy(
+        bookings,
+        slot.timeSlotId,
+        maxPlayers
+      );
+      return occupancy.remainingPlayers >= requiredPlayers;
+    }) ?? null
+  );
+}
+
+export function formatBangkokDateLabel(date: Date = new Date()): string {
+  // แปลงวันที่ปัจจุบันเป็นข้อความภาษาไทยตามเขตเวลา Asia/Bangkok สำหรับส่วนหัวหน้าเช็กอิน
+  return new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
-  });
+  }).format(date);
+}
+
+export function formatThaiDateLabel(date: Date = new Date()): string {
+  // แปลงวันที่ปัจจุบันเป็นข้อความภาษาไทยสำหรับส่วนหัวหน้าเช็กอิน
+  return formatBangkokDateLabel(date);
 }
 
 export function formatCurrentThaiTimeInput(date: Date = new Date()): string {
@@ -182,7 +233,7 @@ export function formatUsageSummary(
 ): string {
   // แสดงประเภทการใช้งานพร้อมจำนวนคนเป็นภาษาไทย
   if (usageType === "individual") {
-    return "เดี่ยว (1 คน)";
+    return playerCount > 1 ? `เดี่ยว (${playerCount} คน)` : "เดี่ยว (1 คน)";
   }
   return `กลุ่ม (${playerCount} คน)`;
 }
@@ -306,7 +357,7 @@ export function verifyBookingCodeForFacility(
   const otherFacilityMatch = allBookings.find(
     (item) =>
       item.facilityId !== currentFacilityId &&
-      item.bookingCode.toUpperCase() === normalized
+      item.bookingCode.trim().toUpperCase() === normalized
   );
   if (otherFacilityMatch) {
     const ownerProfile = allProfiles.find(
@@ -317,6 +368,19 @@ export function verifyBookingCodeForFacility(
       query: trimmed,
       otherFacilityName:
         ownerProfile?.facility.facilityName ?? "สนามอื่นในระบบ",
+    };
+  }
+
+  const otherFacilityByPrefix = allProfiles.find(
+    (profile) =>
+      profile.facility.facilityId !== currentFacilityId &&
+      normalized.startsWith(`${profile.facility.facilityCode.toUpperCase()}-`)
+  );
+  if (otherFacilityByPrefix) {
+    return {
+      kind: "other_facility",
+      query: trimmed,
+      otherFacilityName: otherFacilityByPrefix.facility.facilityName,
     };
   }
 

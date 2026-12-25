@@ -174,10 +174,10 @@ export function StaffCheckinTable({
                 {item.status === "pending" ? (
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="ghost"
                     size="lg"
                     onClick={() => onCheckIn(item)}
-                    className="min-h-11 w-full bg-brand-blue font-semibold"
+                    className="min-h-11 w-full bg-brand-blue font-semibold text-white hover:bg-button-primary hover:text-white"
                   >
                     <CheckCircle2 className="size-4" aria-hidden="true" />
                     <span>เช็กอิน</span>
@@ -208,12 +208,12 @@ export function StaffCheckinTable({
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-5">รหัสการจอง</TableHead>
-              <TableHead>ผู้จอง / เบอร์โทร</TableHead>
-              <TableHead>ประเภท</TableHead>
-              <TableHead>รอบเวลา</TableHead>
-              <TableHead>สถานะ</TableHead>
-              <TableHead className="pr-5 text-right">ดำเนินการ</TableHead>
+              <TableHead className="pl-5 text-slate-600">รหัสการจอง</TableHead>
+              <TableHead className="text-slate-600">ผู้จอง / เบอร์โทร</TableHead>
+              <TableHead className="text-slate-600">ประเภท</TableHead>
+              <TableHead className="text-slate-600">รอบเวลา</TableHead>
+              <TableHead className="text-slate-600">สถานะ</TableHead>
+              <TableHead className="pr-5 text-right text-slate-600">ดำเนินการ</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -327,10 +327,10 @@ export function StaffCheckinTable({
                       {item.status === "pending" ? (
                         <Button
                           type="button"
-                          variant="secondary"
+                          variant="ghost"
                           size="sm"
                           onClick={() => onCheckIn(item)}
-                          className="min-h-9 bg-brand-blue px-3 font-semibold"
+                          className="min-h-9 bg-brand-blue px-3 font-semibold text-white hover:bg-button-primary hover:text-white"
                         >
                           <CheckCircle2
                             className="size-3.5"

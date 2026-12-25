@@ -1,23 +1,24 @@
 "use client";
 
-import * as React from "react";
 import {
   AlertTriangle,
   Building2,
-  CalendarDays,
-  UserCheck,
+  ChevronDown,
+  HelpCircle,
+  Keyboard,
   UserPlus,
 } from "lucide-react";
 
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/Button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/app/components/ui/select";
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/app/components/ui/dropdown-menu";
 import { StatusBadge } from "@/app/components/ui/StatusBadge";
 import type { StaffDemoProfile } from "@/types/checkin";
 
@@ -36,76 +37,12 @@ export function StaffCheckinHeader({
   onSelectStaffProfile,
   onOpenOnsiteRegistration,
 }: StaffCheckinHeaderProps) {
-  // ส่วนหัวหน้าตรวจสอบการจอง แสดงข้อมูลสนาม 1:1 วันเวลา ป้ายแจ้งเตือนปิดปรับปรุง และตัวสลับทดสอบแยกส่วนจากปุ่มหลัก
+  // ส่วนหัวหน้าตรวจสอบการจองแบบกะทัดรัด แสดงสนาม 1:1 ข้อมูลสรุปบรรทัดเดียว และเมนูคู่มือ/สลับสนามทดสอบ
   const { facility } = currentProfile;
 
-  const staffSelectItems = React.useMemo(
-    () =>
-      allProfiles.map((profile) => ({
-        value: profile.staffId,
-        label: `${profile.fullName} · ${profile.facility.facilityName}`,
-      })),
-    [allProfiles]
-  );
-
   return (
-    <header className="mx-auto w-full max-w-[1440px] px-4 pt-4 pb-4 sm:px-8 sm:pt-6 sm:pb-5 lg:px-10">
-      {/* แถบสลับเจ้าหน้าที่จำลองแยกออกจาก Action หลักของหน้างาน */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-secondary text-xs text-slate-600">
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarDays
-              className="size-3.5 text-slate-500"
-              aria-hidden="true"
-            />
-            <span>{dateLabel}</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <UserCheck
-              className="size-3.5 text-slate-500"
-              aria-hidden="true"
-            />
-            <span>
-              ผู้ดูแล:{" "}
-              <strong className="font-medium text-slate-900">
-                {currentProfile.fullName}
-              </strong>
-            </span>
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="font-secondary text-xs text-slate-600">
-            โหมดทดสอบแยกสนาม:
-          </span>
-          <Select
-            value={currentProfile.staffId}
-            items={staffSelectItems}
-            onValueChange={(nextValue) => {
-              if (typeof nextValue === "string") {
-                onSelectStaffProfile(nextValue);
-              }
-            }}
-          >
-            <SelectTrigger
-              aria-label="เลือกโปรไฟล์เจ้าหน้าที่จำลองเพื่อดูข้อมูลเฉพาะสนาม"
-              className="min-h-9 min-w-[210px] border-slate-200 bg-white text-xs text-slate-800 sm:min-h-8"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end" className="min-w-[270px]">
-              {allProfiles.map((profile) => (
-                <SelectItem key={profile.staffId} value={profile.staffId}>
-                  {profile.fullName} · {profile.facility.facilityName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {/* หัวข้อหลักและปุ่มลงทะเบียนหน้าสนาม */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mx-auto w-full max-w-[1440px] px-4 py-4 sm:px-8 sm:py-5 lg:px-10">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-primary text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
@@ -126,32 +63,111 @@ export function StaffCheckinHeader({
             />
           </div>
 
-          <p className="max-w-[68ch] font-secondary text-sm text-slate-600">
-            ประเภท {facility.sportType} · รองรับสูงสุด{" "}
-            <span className="tabular-nums">{facility.maxPlayers}</span> คน ·
-            แสดงเฉพาะข้อมูลของสนามที่ท่านรับผิดชอบ
+          <p className="font-secondary text-xs text-slate-600 sm:text-sm">
+            <span>{dateLabel}</span>
+            <span aria-hidden="true"> · </span>
+            <span>
+              ผู้ดูแล:{" "}
+              <strong className="font-medium text-slate-900">
+                {currentProfile.fullName}
+              </strong>
+            </span>
+            <span aria-hidden="true"> · </span>
+            <span className="tabular-nums">
+              {facility.sportType} สูงสุด {facility.maxPlayers} คน
+            </span>
           </p>
         </div>
 
-        <div className="hidden items-center gap-2.5 sm:flex sm:shrink-0">
-          <span className="hidden font-secondary text-xs text-slate-600 xl:inline-flex xl:items-center xl:gap-1.5">
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-primary text-xs font-medium text-slate-700">
-              /
-            </kbd>
-            <span>ค้นหารหัส</span>
-            <span aria-hidden="true">·</span>
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-primary text-xs font-medium text-slate-700">
-              N
-            </kbd>
-            <span>ลงทะเบียนหน้าสนาม</span>
-          </span>
+        <div className="flex items-center gap-2 sm:shrink-0">
+          <DropdownMenu>
+            <DropdownMenuTrigger className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-slate-200 bg-white px-3 font-primary text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 sm:text-sm">
+              <HelpCircle className="size-4 text-slate-600" aria-hidden="true" />
+              <span>คู่มือและตัวเลือก</span>
+              <ChevronDown className="size-3.5 text-slate-500" aria-hidden="true" />
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent align="end" className="w-80 p-2">
+              <DropdownMenuLabel className="flex items-center gap-1.5 text-slate-700">
+                <Keyboard className="size-3.5 text-slate-500" aria-hidden="true" />
+                <span>คีย์ลัดหน้าเคาน์เตอร์</span>
+              </DropdownMenuLabel>
+
+              <div className="space-y-1.5 px-2.5 py-1.5 font-secondary text-xs text-slate-600">
+                <div className="flex items-center justify-between gap-2">
+                  <span>โฟกัสช่องค้นหารหัส</span>
+                  <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-primary text-xs font-medium text-slate-800">
+                    /
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>เปิดลงทะเบียนหน้าสนาม</span>
+                  <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-primary text-xs font-medium text-slate-800">
+                    N
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>ปิดหน้าต่างหรือเมนู</span>
+                  <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-primary text-xs font-medium text-slate-800">
+                    Esc
+                  </kbd>
+                </div>
+              </div>
+
+              <DropdownMenuSeparator />
+
+              <DropdownMenuLabel className="text-slate-700">
+                เกณฑ์เช็กอินและสถานะ
+              </DropdownMenuLabel>
+              <div className="space-y-1 px-2.5 py-1.5 font-secondary text-xs leading-relaxed text-slate-600">
+                <p className="tabular-nums">
+                  • เช็กอินภายใน{" "}
+                  <strong className="font-semibold text-slate-900">
+                    {facility.checkinGraceMinutes} นาที
+                  </strong>{" "}
+                  หลังเริ่มรอบเวลา
+                </p>
+                <p>
+                  •{" "}
+                  <strong className="font-semibold text-slate-900">
+                    สละสิทธิ์/เกินเวลา
+                  </strong>
+                  : ไม่มาแสดงตัวตามเวลา (คืนสถานะภายหลังได้)
+                </p>
+                <p>
+                  •{" "}
+                  <strong className="font-semibold text-slate-900">
+                    ยกเลิกรายการ
+                  </strong>
+                  : ผู้จองแจ้งขอยกเลิกคิวล่วงหน้า
+                </p>
+              </div>
+
+              <DropdownMenuSeparator />
+
+              <DropdownMenuLabel className="text-slate-700">
+                สลับดูข้อมูลสนามอื่น (ทดสอบ Frontend)
+              </DropdownMenuLabel>
+              {allProfiles.map((profile) => (
+                <DropdownMenuCheckboxItem
+                  key={profile.staffId}
+                  checked={profile.staffId === currentProfile.staffId}
+                  onCheckedChange={() => onSelectStaffProfile(profile.staffId)}
+                >
+                  <span className="truncate">
+                    {profile.fullName} · {profile.facility.facilityName}
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <Button
             type="button"
             variant="primary"
             size="default"
             onClick={onOpenOnsiteRegistration}
-            className="min-h-10 px-4 font-semibold"
+            className="hidden min-h-10 px-4 font-semibold sm:inline-flex"
           >
             <UserPlus className="size-4" aria-hidden="true" />
             <span>ลงทะเบียนหน้าสนาม</span>

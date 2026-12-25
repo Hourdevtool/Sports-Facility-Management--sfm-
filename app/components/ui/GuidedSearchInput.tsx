@@ -32,6 +32,8 @@ export interface GuidedSearchInputProps {
   readonly onSelectSuggestion?: (suggestion: GuidedSearchSuggestion) => void;
   readonly onSubmitQuery?: (query: string) => void;
   readonly inputRef?: React.RefObject<HTMLInputElement | null>;
+  readonly trailingAction?: React.ReactNode;
+  readonly shortcutHint?: string;
   readonly className?: string;
 }
 
@@ -52,6 +54,8 @@ export function GuidedSearchInput({
   onSelectSuggestion,
   onSubmitQuery,
   inputRef: externalInputRef,
+  trailingAction,
+  shortcutHint,
   className,
 }: GuidedSearchInputProps) {
   // ช่องค้นหาอัจฉริยะพร้อมตัวกรองด่วน คำแนะนำ และรายการผลลัพธ์แบบโต้ตอบ
@@ -108,7 +112,6 @@ export function GuidedSearchInput({
     if (event.key === "Escape") {
       setOpen(false);
       setHighlightedIndex(-1);
-      inputRef.current?.blur();
       return;
     }
 
@@ -199,7 +202,7 @@ export function GuidedSearchInput({
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="h-full w-full min-w-0 bg-transparent font-secondary text-sm text-slate-900 caret-brand-blue placeholder:text-slate-500 outline-none"
+          className="h-full w-full min-w-0 bg-transparent font-secondary text-sm text-slate-900 caret-brand-blue placeholder:text-slate-600 outline-none"
         />
         {hasQuery ? (
           <button
@@ -215,6 +218,13 @@ export function GuidedSearchInput({
           >
             <X className="size-4 sm:size-3.5" aria-hidden="true" />
           </button>
+        ) : shortcutHint ? (
+          <kbd className="hidden shrink-0 items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-primary text-xs font-medium text-slate-600 sm:inline-flex">
+            {shortcutHint}
+          </kbd>
+        ) : null}
+        {trailingAction ? (
+          <div className="flex shrink-0 items-center">{trailingAction}</div>
         ) : null}
       </div>
 

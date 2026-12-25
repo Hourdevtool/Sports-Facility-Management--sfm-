@@ -24,9 +24,12 @@ import {
 import { SlideOverSheet } from "@/app/components/ui/SlideOverSheet";
 import {
   computeSlotOccupancy,
+  findNextAvailableSlot,
   formatCurrentThaiTimeInput,
+  isValidTimeHHMM,
 } from "@/lib/checkin/helpers";
 import { onsiteRegistrationDraftStore } from "@/lib/checkin/onsite-draft";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type {
   BookingUsageType,
@@ -49,13 +52,15 @@ interface FormErrors {
   readonly phoneNumber?: string;
   readonly playerCount?: string;
   readonly timeSlotId?: string;
+  readonly checkinTime?: string;
 }
+
+const FIELD_SURFACE_CLASS = "rounded-lg border-slate-300 bg-white";
 
 interface WalkinRegistrationFormProps {
   readonly facility: StaffAssignedFacility;
   readonly facilityBookings: readonly StaffBookingItem[];
   readonly activeSlotId: number | null;
-  readonly onClose: () => void;
   readonly onSubmit: (input: OnsiteRegistrationInput) => void;
 }
 
@@ -63,7 +68,6 @@ function WalkinRegistrationForm({
   facility,
   facilityBookings,
   activeSlotId,
-  onClose,
   onSubmit,
 }: WalkinRegistrationFormProps) {
   // ฟอร์มลงทะเบียนหน้าสนามพร้อมบันทึก Draft อัตโนมัติ แสดงความจุต่อรอบ และเชื่อม ARIA error ครบถ้วน
@@ -106,20 +110,30 @@ function WalkinRegistrationForm({
     () => initialDraft?.checkinTime || formatCurrentThaiTimeInput()
   );
   const [note, setNote] = React.useState<string>(initialDraft?.note ?? "");
+  const [showNote, setShowNote] = React.useState<boolean>(() =>
+    Boolean(initialDraft?.note.trim())
+  );
+  const [restoredFromDraft, setRestoredFromDraft] = React.useState<boolean>(
+    () => Boolean(initialDraft)
+  );
   const [errors, setErrors] = React.useState<FormErrors>({});
 
   const fullNameInputRef = React.useRef<HTMLInputElement | null>(null);
   const phoneInputRef = React.useRef<HTMLInputElement | null>(null);
   const playersInputRef = React.useRef<HTMLInputElement | null>(null);
+  const timeInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const hasTypedContent =
+  const hasDraftChanges =
     fullName.trim().length > 0 ||
     phoneNumber.trim().length > 0 ||
-    note.trim().length > 0;
+    note.trim().length > 0 ||
+    timeSlotId !== defaultSlotId ||
+    usageType !== "individual" ||
+    playerCount !== "1";
 
   // บันทึกร่างข้อมูลลง localStorage ผ่าน lib/checkin/onsite-draft.ts กันเผลอแตะปิดหน้าต่างแล้วข้อมูลหาย
   React.useEffect(() => {
-    if (!hasTypedContent) {
+    if (!hasDraftChanges) {
       onsiteRegistrationDraftStore.clear();
       return;
     }
@@ -142,7 +156,7 @@ function WalkinRegistrationForm({
     playerCount,
     checkinTime,
     note,
-    hasTypedContent,
+    hasDraftChanges,
   ]);
 
   const slotOccupancies = React.useMemo(
@@ -170,12 +184,40 @@ function WalkinRegistrationForm({
     [slotOccupancies]
   );
 
-  const selectedOccupancy = React.useMemo(
+  const selectedOccupancyEntry = React.useMemo(
     () =>
-      slotOccupancies.find((entry) => entry.slot.timeSlotId === timeSlotId)
-        ?.occupancy ?? null,
+      slotOccupancies.find((entry) => entry.slot.timeSlotId === timeSlotId) ??
+      null,
     [slotOccupancies, timeSlotId]
   );
+
+  const selectedOccupancy = selectedOccupancyEntry?.occupancy ?? null;
+  const selectedSlotLabel = selectedOccupancyEntry?.slot.label ?? "";
+
+  const parsedPlayers = usageType === "individual" ? 1 : Number(playerCount);
+  const isOverCapacity = Boolean(
+    selectedOccupancy &&
+      Number.isFinite(parsedPlayers) &&
+      parsedPlayers > selectedOccupancy.remainingPlayers
+  );
+
+  const nextAvailableSlot = React.useMemo(() => {
+    if (!isOverCapacity || !Number.isFinite(parsedPlayers)) return null;
+    return findNextAvailableSlot(
+      facility.timeSlots,
+      facilityBookings,
+      parsedPlayers,
+      facility.maxPlayers,
+      timeSlotId
+    );
+  }, [
+    isOverCapacity,
+    facility.timeSlots,
+    facilityBookings,
+    parsedPlayers,
+    facility.maxPlayers,
+    timeSlotId,
+  ]);
 
   const handleUsageTypeChange = (nextType: BookingUsageType) => {
     // สลับประเภทระหว่างเดี่ยว (1 คนคงที่) และกลุ่ม (ตั้งแต่ 2 คนขึ้นไป)
@@ -198,11 +240,13 @@ function WalkinRegistrationForm({
     setPlayerCount("1");
     setCheckinTime(formatCurrentThaiTimeInput());
     setNote("");
+    setShowNote(false);
+    setRestoredFromDraft(false);
     setErrors({});
     fullNameInputRef.current?.focus();
   };
 
-  const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleFormSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     // ตรวจสอบความถูกต้องของข้อมูลและเลื่อนโฟกัสไปยังช่องแรกที่ไม่ผ่าน
     event.preventDefault();
     const nextErrors: {
@@ -210,11 +254,11 @@ function WalkinRegistrationForm({
       phoneNumber?: string;
       playerCount?: string;
       timeSlotId?: string;
+      checkinTime?: string;
     } = {};
 
     const trimmedName = fullName.trim();
     const digitsPhone = phoneNumber.replaceAll(/\D/g, "");
-    const parsedPlayers = usageType === "individual" ? 1 : Number(playerCount);
 
     if (trimmedName.length < 2) {
       nextErrors.fullName = "กรุณาระบุชื่อ - นามสกุลผู้เข้าใช้งาน";
@@ -234,6 +278,9 @@ function WalkinRegistrationForm({
         nextErrors.playerCount = `แบบกลุ่มต้องมีผู้เข้าใช้ 2 ถึง ${facility.maxPlayers} คน`;
       }
     }
+    if (!isValidTimeHHMM(checkinTime)) {
+      nextErrors.checkinTime = "กรุณาระบุเวลาเช็กอินในรูปแบบ HH:mm ให้ถูกต้อง";
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -243,24 +290,64 @@ function WalkinRegistrationForm({
         phoneInputRef.current?.focus();
       } else if (nextErrors.playerCount) {
         playersInputRef.current?.focus();
+      } else if (nextErrors.checkinTime) {
+        timeInputRef.current?.focus();
       }
       return;
     }
 
+    if (selectedOccupancy && parsedPlayers > selectedOccupancy.remainingPlayers) {
+      const confirmed = await notify.confirm({
+        title: "รอบเวลานี้เกินความจุที่กำหนด",
+        description: `รอบ ${selectedSlotLabel} เหลือที่ว่าง ${selectedOccupancy.remainingPlayers} คน แต่กำลังลงทะเบียน ${parsedPlayers} คน ต้องการยืนยันลงทะเบียนต่อหรือไม่?`,
+        confirmText: "ยืนยันลงทะเบียนเกินความจุ",
+        cancelText: "กลับไปแก้ไข",
+        tone: "warning",
+      });
+      if (!confirmed) return;
+    }
+
     onsiteRegistrationDraftStore.clear();
+    setRestoredFromDraft(false);
     onSubmit({
       timeSlotId,
       fullName: trimmedName,
       phoneNumber: phoneNumber.trim(),
       usageType,
       playerCount: parsedPlayers,
-      checkinTime: checkinTime.trim() || formatCurrentThaiTimeInput(),
+      checkinTime: checkinTime.trim(),
       note: note.trim(),
     });
   };
 
   return (
-    <form onSubmit={handleFormSubmit} noValidate className="space-y-5">
+    <form
+      id="onsite-registration-form"
+      onSubmit={handleFormSubmit}
+      noValidate
+      className="space-y-5"
+    >
+      {restoredFromDraft ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-blue-950"
+        >
+          <span className="font-secondary text-xs font-medium">
+            กู้คืนข้อมูลที่กรอกค้างไว้แล้ว
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleClearDraft}
+            className="h-7 px-2 text-xs text-brand-blue hover:bg-blue-100/70"
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            <span>ล้างฟอร์ม</span>
+          </Button>
+        </div>
+      ) : null}
+
       {/* สนามและตัวช่วยล้างร่างฟอร์ม */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
         <div>
@@ -275,7 +362,7 @@ function WalkinRegistrationForm({
           <Badge variant="outline" className="tabular-nums">
             สูงสุด {facility.maxPlayers} คน
           </Badge>
-          {hasTypedContent ? (
+          {hasDraftChanges && !restoredFromDraft ? (
             <Button
               type="button"
               variant="ghost"
@@ -312,7 +399,10 @@ function WalkinRegistrationForm({
             aria-describedby={
               errors.timeSlotId ? "onsite-timeslot-error" : undefined
             }
-            className="h-11 w-full rounded-[12px] border-slate-200/80 bg-slate-100/85 px-3.5 text-sm text-slate-900 hover:bg-white focus-visible:border-brand-blue focus-visible:bg-white focus-visible:ring-3 focus-visible:ring-brand-blue/20"
+            className={cn(
+              "h-11 w-full px-3.5 text-sm text-slate-900 focus-visible:border-brand-blue focus-visible:bg-white focus-visible:ring-3 focus-visible:ring-brand-blue/20",
+              FIELD_SURFACE_CLASS
+            )}
           >
             <SelectValue />
           </SelectTrigger>
@@ -331,17 +421,38 @@ function WalkinRegistrationForm({
           >
             {errors.timeSlotId}
           </p>
-        ) : selectedOccupancy && selectedOccupancy.remainingPlayers === 0 ? (
-          <p className="inline-flex items-center gap-1.5 font-secondary text-xs text-gold-900">
-            <AlertCircle
-              className="size-3.5 shrink-0 text-gold-700"
-              aria-hidden="true"
-            />
-            <span>
-              รอบเวลานี้มีผู้ใช้งานเต็มความจุแล้ว (
-              {selectedOccupancy.usedPlayers}/{selectedOccupancy.maxPlayers} คน)
-            </span>
-          </p>
+        ) : isOverCapacity && selectedOccupancy ? (
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-lg border border-gold-300 bg-gold-50 px-3 py-2.5 text-gold-900"
+          >
+            <p className="inline-flex items-start gap-1.5 font-secondary text-xs leading-relaxed">
+              <AlertCircle
+                className="mt-0.5 size-3.5 shrink-0 text-gold-700"
+                aria-hidden="true"
+              />
+              <span>
+                รอบนี้เหลือที่ว่าง {selectedOccupancy.remainingPlayers}/
+                {selectedOccupancy.maxPlayers} คน ไม่พอสำหรับ {parsedPlayers} คน
+              </span>
+            </p>
+            {nextAvailableSlot ? (
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setTimeSlotId(nextAvailableSlot.timeSlotId);
+                    setErrors((prev) => ({ ...prev, timeSlotId: undefined }));
+                  }}
+                  className="h-8 border-gold-300 bg-white text-xs font-medium text-gold-900 hover:bg-gold-100/70"
+                >
+                  เปลี่ยนไปรอบ {nextAvailableSlot.label}
+                </Button>
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -364,6 +475,7 @@ function WalkinRegistrationForm({
               setErrors((prev) => ({ ...prev, fullName: undefined }));
             }
           }}
+          className={FIELD_SURFACE_CLASS}
         />
         {errors.fullName ? (
           <p
@@ -395,6 +507,7 @@ function WalkinRegistrationForm({
               setErrors((prev) => ({ ...prev, phoneNumber: undefined }));
             }
           }}
+          className={FIELD_SURFACE_CLASS}
         />
         {errors.phoneNumber ? (
           <p
@@ -425,10 +538,10 @@ function WalkinRegistrationForm({
               aria-pressed={usageType === "individual"}
               onClick={() => handleUsageTypeChange("individual")}
               className={cn(
-                "flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] border font-secondary text-sm font-medium transition-colors outline-none focus-visible:border-brand-blue focus-visible:ring-3 focus-visible:ring-brand-blue/25",
+                "flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border font-secondary text-sm font-medium transition-colors outline-none focus-visible:border-brand-blue focus-visible:ring-3 focus-visible:ring-brand-blue/25",
                 usageType === "individual"
                   ? "border-brand-blue bg-blue-50/75 text-brand-blue"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
               )}
             >
               <UserCheck className="size-4" aria-hidden="true" />
@@ -439,10 +552,10 @@ function WalkinRegistrationForm({
               aria-pressed={usageType === "group"}
               onClick={() => handleUsageTypeChange("group")}
               className={cn(
-                "flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] border font-secondary text-sm font-medium transition-colors outline-none focus-visible:border-brand-blue focus-visible:ring-3 focus-visible:ring-brand-blue/25",
+                "flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border font-secondary text-sm font-medium transition-colors outline-none focus-visible:border-brand-blue focus-visible:ring-3 focus-visible:ring-brand-blue/25",
                 usageType === "group"
                   ? "border-brand-blue bg-blue-50/75 text-brand-blue"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
               )}
             >
               <Users className="size-4" aria-hidden="true" />
@@ -471,7 +584,7 @@ function WalkinRegistrationForm({
                 setErrors((prev) => ({ ...prev, playerCount: undefined }));
               }
             }}
-            className="tabular-nums"
+            className={cn("tabular-nums", FIELD_SURFACE_CLASS)}
           />
           {errors.playerCount ? (
             <p
@@ -502,47 +615,59 @@ function WalkinRegistrationForm({
             aria-hidden="true"
           />
           <Input
+            ref={timeInputRef}
             id="onsite-checkin-time"
             type="time"
             value={checkinTime}
-            onChange={(event) => setCheckinTime(event.target.value)}
-            className="pl-10 tabular-nums"
+            aria-invalid={Boolean(errors.checkinTime)}
+            aria-describedby={
+              errors.checkinTime ? "onsite-checkin-time-error" : undefined
+            }
+            onChange={(event) => {
+              setCheckinTime(event.target.value);
+              if (errors.checkinTime) {
+                setErrors((prev) => ({ ...prev, checkinTime: undefined }));
+              }
+            }}
+            className={cn("pl-10 tabular-nums", FIELD_SURFACE_CLASS)}
           />
         </div>
+        {errors.checkinTime ? (
+          <p
+            id="onsite-checkin-time-error"
+            className="font-secondary text-xs text-destructive"
+          >
+            {errors.checkinTime}
+          </p>
+        ) : null}
       </div>
 
       {/* หมายเหตุ */}
-      <div className="space-y-1.5">
-        <Label htmlFor="onsite-note">หมายเหตุเพิ่มเติม (ถ้ามี)</Label>
-        <Input
-          id="onsite-note"
-          type="text"
-          placeholder="เช่น ยืมอุปกรณ์กีฬา หรือหมายเหตุหน้าสนาม"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </div>
-
-      <div className="flex flex-col-reverse gap-2.5 border-t border-slate-200/80 pt-4 sm:flex-row sm:justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={onClose}
-          className="h-11"
-        >
-          ปิดหน้าต่าง
-        </Button>
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          className="h-11 font-semibold"
-        >
-          <UserPlus className="size-4" aria-hidden="true" />
-          <span>ลงทะเบียนหน้าสนาม</span>
-        </Button>
-      </div>
+      {showNote || note !== "" ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="onsite-note">หมายเหตุเพิ่มเติม (ถ้ามี)</Label>
+          <Input
+            id="onsite-note"
+            type="text"
+            placeholder="เช่น ยืมอุปกรณ์กีฬา หรือหมายเหตุหน้าสนาม"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            className={FIELD_SURFACE_CLASS}
+          />
+        </div>
+      ) : (
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowNote(true)}
+            className="h-8 px-2 font-secondary text-xs text-slate-600 hover:text-slate-900"
+          >
+            + เพิ่มหมายเหตุ (ถ้ามี)
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
@@ -563,6 +688,29 @@ export function WalkinRegistrationSheet({
       title="ลงทะเบียนหน้าสนาม"
       description={`บันทึกข้อมูลผู้ที่มาใช้${facility.facilityName}หน้างานโดยไม่ได้จองล่วงหน้า ระบบจะเช็กอินให้ทันที`}
       defaultWidth={460}
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={onClose}
+            className="h-11"
+          >
+            ปิดหน้าต่าง
+          </Button>
+          <Button
+            type="submit"
+            form="onsite-registration-form"
+            variant="primary"
+            size="lg"
+            className="h-11 font-semibold"
+          >
+            <UserPlus className="size-4" aria-hidden="true" />
+            <span>ลงทะเบียนหน้าสนาม</span>
+          </Button>
+        </div>
+      }
     >
       {open ? (
         <WalkinRegistrationForm
@@ -570,7 +718,6 @@ export function WalkinRegistrationSheet({
           facility={facility}
           facilityBookings={facilityBookings}
           activeSlotId={activeSlotId}
-          onClose={onClose}
           onSubmit={onSubmit}
         />
       ) : null}

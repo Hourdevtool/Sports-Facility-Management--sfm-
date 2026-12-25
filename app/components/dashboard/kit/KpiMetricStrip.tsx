@@ -54,11 +54,14 @@ function TrendIcon({ trend }: { readonly trend: TrendDirection }) {
 export function KpiMetricStrip({
   items,
   ariaLabel = "ตัวชี้วัดหลัก",
+  compactMobile = false,
   className,
 }: KpiMetricStripProps) {
   if (items.length === 0) {
     return null;
   }
+
+  const isCompactThree = compactMobile && items.length === 3;
 
   return (
     <TooltipProvider delay={150}>
@@ -71,20 +74,27 @@ export function KpiMetricStrip({
       >
         <div
           className={cn(
-            "grid grid-cols-1",
-            items.length === 3
-              ? "md:grid-cols-3"
-              : "sm:grid-cols-2 lg:grid-cols-4"
+            "grid",
+            isCompactThree
+              ? "grid-cols-3 divide-x divide-slate-200/80 md:grid-cols-3 md:divide-x-0"
+              : items.length === 3
+                ? "grid-cols-1 md:grid-cols-3"
+                : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
           )}
         >
           {items.map((item) => (
             <article
               key={item.id}
               className={cn(
-                "flex flex-col justify-between gap-2.5 border-t border-slate-200/80 p-4 first:border-t-0 sm:gap-3 sm:p-5",
-                items.length === 3
-                  ? "md:border-t-0 md:border-l md:first:border-l-0"
-                  : "sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(odd)]:border-r lg:border-t-0 lg:border-l lg:first:border-l-0 lg:[&:nth-child(odd)]:border-r-0"
+                "flex flex-col justify-between gap-2.5 sm:gap-3",
+                isCompactThree
+                  ? "border-t-0 p-3 sm:p-5 md:border-l md:first:border-l-0"
+                  : cn(
+                      "border-t border-slate-200/80 p-4 first:border-t-0 sm:p-5",
+                      items.length === 3
+                        ? "md:border-t-0 md:border-l md:first:border-l-0"
+                        : "sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(odd)]:border-r lg:border-t-0 lg:border-l lg:first:border-l-0 lg:[&:nth-child(odd)]:border-r-0"
+                    )
               )}
             >
               <div className="flex items-start justify-between gap-2">
@@ -100,7 +110,7 @@ export function KpiMetricStrip({
                             type="button"
                             title={item.tooltipText}
                             aria-label={`${item.label}: ${item.tooltipText}`}
-                            className="-my-3 -mr-2 flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 sm:my-0 sm:mr-0 sm:min-h-6 sm:min-w-6 motion-reduce:transition-none"
+                            className="-my-1.5 -mr-1.5 flex min-h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 sm:my-0 sm:mr-0 sm:min-h-8 sm:min-w-8 motion-reduce:transition-none"
                           />
                         }
                       >
@@ -113,7 +123,10 @@ export function KpiMetricStrip({
 
                 {item.icon ? (
                   <span
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500"
+                    className={cn(
+                      "size-7 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500",
+                      isCompactThree ? "hidden sm:inline-flex" : "inline-flex"
+                    )}
                     aria-hidden="true"
                   >
                     {item.icon}
@@ -126,7 +139,7 @@ export function KpiMetricStrip({
                   {item.value}
                 </span>
                 {item.unit ? (
-                  <span className="font-secondary text-xs font-medium text-slate-500">
+                  <span className="font-secondary text-xs font-medium text-slate-600">
                     {item.unit}
                   </span>
                 ) : null}
@@ -143,7 +156,12 @@ export function KpiMetricStrip({
                   <TrendIcon trend={item.trend} />
                   <span>{item.deltaLabel}</span>
                 </Badge>
-                <span className="font-secondary text-xs text-slate-500">
+                <span
+                  className={cn(
+                    "font-secondary text-xs text-slate-600",
+                    isCompactThree && "hidden sm:inline"
+                  )}
+                >
                   {item.comparisonLabel}
                 </span>
               </div>

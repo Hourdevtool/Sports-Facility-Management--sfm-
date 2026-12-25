@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -26,6 +27,7 @@ import type {
 export interface StaffCheckinVerificationBannerProps {
   readonly result: StaffCheckinVerificationResult;
   readonly currentFacilityName: string;
+  readonly checkInButtonRef?: React.RefObject<HTMLButtonElement | null>;
   readonly onCheckIn: (booking: StaffBookingItem) => void;
   readonly onOpenDetail: (booking: StaffBookingItem) => void;
   readonly onDismiss: () => void;
@@ -34,6 +36,7 @@ export interface StaffCheckinVerificationBannerProps {
 export function StaffCheckinVerificationBanner({
   result,
   currentFacilityName,
+  checkInButtonRef,
   onCheckIn,
   onOpenDetail,
   onDismiss,
@@ -116,6 +119,8 @@ export function StaffCheckinVerificationBanner({
 
   return (
     <section
+      role="status"
+      aria-live="polite"
       aria-label="ผลการตรวจสอบรหัสการจอง"
       className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50/55 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
     >
@@ -157,11 +162,11 @@ export function StaffCheckinVerificationBanner({
       <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
         {booking.status === "pending" ? (
           <Button
+            ref={checkInButtonRef}
             type="button"
-            variant="secondary"
             size="default"
             onClick={() => onCheckIn(booking)}
-            className="min-h-11 bg-brand-blue font-semibold sm:min-h-9"
+            className="min-h-11 bg-brand-blue font-semibold text-white hover:bg-button-primary sm:min-h-9"
           >
             <CheckCircle2 className="size-4" aria-hidden="true" />
             <span>เช็กอินทันที</span>

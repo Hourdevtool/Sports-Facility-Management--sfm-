@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  AlertCircle,
   CalendarCheck2,
   CheckCircle2,
   Clock,
@@ -37,11 +38,11 @@ import {
   computeStaffCheckinKpis,
   createOnsiteBookingItem,
   filterStaffBookings,
+  formatBangkokDateLabel,
   formatCurrentThaiTimeInput,
-  formatThaiDateLabel,
   formatUsageSummary,
+  getBangkokMinutes,
   getCurrentActiveSlot,
-  getReferenceMinutes,
   isBookingOverdue,
   sortBookingsForCounter,
   STATUS_FILTER_OPTIONS,
@@ -64,6 +65,9 @@ import type {
 
 export interface StaffCheckinWorkspaceProps {
   readonly initialStaffUsername?: string;
+  readonly initialDateLabel?: string;
+  readonly initialReferenceMinutes?: number;
+  readonly profileLoadWarning?: boolean;
 }
 
 function isStaffBookingFilterStatus(
@@ -91,6 +95,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function StaffCheckinWorkspace({
   initialStaffUsername,
+  initialDateLabel,
+  initialReferenceMinutes,
+  profileLoadWarning = false,
 }: StaffCheckinWorkspaceProps) {
   // พื้นที่ทำงานหลักหน้าสนาม: คีย์ลัดด่วน, โฟกัสรอบปัจจุบัน, การ์ดมือถือ, ยืนยัน+Undo, และ View Transitions
   const defaultStaffId = React.useMemo(() => {
@@ -119,8 +126,17 @@ export function StaffCheckinWorkspace({
   const [detailBookingId, setDetailBookingId] = React.useState<number | null>(
     null
   );
+  const [profileWarningDismissed, setProfileWarningDismissed] =
+    React.useState<boolean>(false);
+  const [dateLabel, setDateLabel] = React.useState<string>(
+    () => initialDateLabel ?? formatBangkokDateLabel()
+  );
+  const [referenceMinutes, setReferenceMinutes] = React.useState<number>(
+    () => initialReferenceMinutes ?? getBangkokMinutes()
+  );
 
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+  const checkInButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
   const currentProfile = React.useMemo(
     () =>
@@ -131,8 +147,15 @@ export function StaffCheckinWorkspace({
   );
 
   const currentFacility = currentProfile.facility;
-  const dateLabel = React.useMemo(() => formatThaiDateLabel(), []);
-  const referenceMinutes = React.useMemo(() => getReferenceMinutes(), []);
+
+  // อัปเดตเวลาอ้างอิงและวันที่เขตเวลาบางกอกทุก 60 วินาที
+  React.useEffect(() => {
+    const timerId = window.setInterval(() => {
+      setReferenceMinutes(getBangkokMinutes());
+      setDateLabel(formatBangkokDateLabel());
+    }, 60_000);
+    return () => window.clearInterval(timerId);
+  }, []);
 
   const activeSlot = React.useMemo(
     () => getCurrentActiveSlot(currentFacility.timeSlots, referenceMinutes),
@@ -318,11 +341,24 @@ export function StaffCheckinWorkspace({
     [verificationState, facilityBookings]
   );
 
-  // คีย์ลัดหน้าเคาน์เตอร์: "/" โฟกัสช่องตรวจรหัส, "N" เปิดลงทะเบียนหน้าสนาม
+  // คีย์ลัดหน้าเคาน์เตอร์: "/" โฟกัสช่องตรวจรหัส, "N" เปิดลงทะเบียนหน้าสนาม (ข้ามเมื่อมีเมนู/ป๊อปอัพเปิดอยู่)
   React.useEffect(() => {
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (onsiteSheetOpen || detailBookingId !== null) return;
+      if (
+        document.querySelector(
+          '[role="listbox"], [role="menu"], [role="dialog"], [data-slot="select-content"], [data-slot="dropdown-menu-content"]'
+        )
+      ) {
+        return;
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('[aria-expanded="true"]')
+      ) {
+        return;
+      }
       if (isEditableTarget(event.target)) return;
 
       if (event.key === "/") {
@@ -390,6 +426,11 @@ export function StaffCheckinWorkspace({
     runWithViewTransition(() => {
       setVerificationState(result);
     });
+    if (result?.kind === "matched" && result.booking.status === "pending") {
+      window.requestAnimationFrame(() => {
+        checkInButtonRef.current?.focus();
+      });
+    }
   };
 
   const handleSelectSuggestion = (suggestion: GuidedSearchSuggestion) => {
@@ -406,6 +447,11 @@ export function StaffCheckinWorkspace({
         booking: chosen,
       });
     });
+    if (chosen.status === "pending") {
+      window.requestAnimationFrame(() => {
+        checkInButtonRef.current?.focus();
+      });
+    }
   };
 
   const handleCheckIn = async (booking: StaffBookingItem) => {
@@ -556,6 +602,64 @@ export function StaffCheckinWorkspace({
     });
   };
 
+  const handleBatchMarkOverdue = async () => {
+    // บันทึกคิวที่รอเช็กอินเกินเวลาที่กำหนดทั้งหมดในสนามปัจจุบันเป็นสละสิทธิ์/เกินเวลาในครั้งเดียว
+    const overdueItems = facilityBookings.filter((item) =>
+      isBookingOverdue(
+        item,
+        currentFacility.checkinGraceMinutes,
+        referenceMinutes
+      )
+    );
+    if (overdueItems.length === 0) return;
+
+    const confirmed = await notify.confirm({
+      title: `บันทึกเกินเวลาทั้งหมด ${overdueItems.length} รายการ?`,
+      description: `รายการที่รอเช็กอินเกิน ${currentFacility.checkinGraceMinutes} นาทีของ ${currentFacility.facilityName} จะถูกเปลี่ยนสถานะเป็นสละสิทธิ์/เกินเวลา`,
+      confirmText: `บันทึกเกินเวลา (${overdueItems.length})`,
+      cancelText: "ยกเลิก",
+      tone: "warning",
+    });
+    if (!confirmed) return;
+
+    const snapshotMap = new Map<number, StaffBookingItem>(
+      overdueItems.map((item) => [item.bookingId, item])
+    );
+
+    runWithViewTransition(() => {
+      setAllBookings((prev) =>
+        prev.map((item) =>
+          snapshotMap.has(item.bookingId)
+            ? {
+                ...item,
+                status: "forfeited",
+                note:
+                  item.note ??
+                  `ไม่มาเช็กอินภายใน ${currentFacility.checkinGraceMinutes} นาทีหลังเริ่มรอบเวลา`,
+              }
+            : item
+        )
+      );
+    });
+
+    notify.warning(`บันทึกเกินเวลาแล้ว ${overdueItems.length} รายการ`, {
+      description: currentFacility.facilityName,
+      action: {
+        label: "ย้อนกลับทั้งหมด",
+        onClick: () => {
+          runWithViewTransition(() => {
+            setAllBookings((prev) =>
+              prev.map((item) => snapshotMap.get(item.bookingId) ?? item)
+            );
+          });
+          notify.info(
+            `คืนสถานะรอเช็กอินทั้ง ${overdueItems.length} รายการแล้ว`
+          );
+        },
+      },
+    });
+  };
+
   const handleOpenOnsiteRegistration = async () => {
     const allowed = await confirmMaintenanceIfNeeded("ลงทะเบียนหน้าสนาม");
     if (!allowed) return;
@@ -577,13 +681,20 @@ export function StaffCheckinWorkspace({
       existingBookings: allBookings,
     });
 
+    const statusAdjusted =
+      statusFilter === "pending" ||
+      statusFilter === "forfeited" ||
+      statusFilter === "cancelled";
+    const slotAdjusted =
+      timeSlotFilter !== "all" && timeSlotFilter !== targetSlot.timeSlotId;
+
     runWithViewTransition(() => {
       setAllBookings((prev) => [newItem, ...prev]);
       setOnsiteSheetOpen(false);
-      if (statusFilter === "pending" || statusFilter === "forfeited" || statusFilter === "cancelled") {
+      if (statusAdjusted) {
         setStatusFilter("all");
       }
-      if (timeSlotFilter !== "all" && timeSlotFilter !== targetSlot.timeSlotId) {
+      if (slotAdjusted) {
         setTimeSlotFilter(targetSlot.timeSlotId);
       }
       setVerificationState({
@@ -593,8 +704,15 @@ export function StaffCheckinWorkspace({
       });
     });
 
+    const filterNotes: string[] = [];
+    if (statusAdjusted) filterNotes.push("เปลี่ยนตัวกรองสถานะเป็นทั้งหมด");
+    if (slotAdjusted) filterNotes.push(`เปลี่ยนรอบเวลาเป็น ${targetSlot.label}`);
+
     notify.success(`ลงทะเบียนหน้าสนามสำเร็จ (${newItem.bookingCode})`, {
-      description: `${newItem.bookerName} · รอบ ${targetSlot.label}`,
+      description:
+        filterNotes.length > 0
+          ? `${newItem.bookerName} · รอบ ${targetSlot.label} (${filterNotes.join(" และ ")})`
+          : `${newItem.bookerName} · รอบ ${targetSlot.label}`,
       action: {
         label: "ย้อนกลับ",
         onClick: () => {
@@ -632,7 +750,11 @@ export function StaffCheckinWorkspace({
     activeSlot !== null && timeSlotFilter === activeSlot.timeSlotId;
 
   return (
-    <div className="flex min-h-full flex-col bg-white pb-20 md:pb-0">
+    <main
+      id="dashboard-main"
+      tabIndex={-1}
+      className="flex min-h-full flex-col bg-white pb-20 focus:outline-none md:pb-0"
+    >
       {/* Grounded Header & 3-KPI Band (รูปแบบเดียวกับหน้าจัดการสนาม) */}
       <div className="border-b border-slate-200/80 bg-slate-50/70">
         <StaffCheckinHeader
@@ -646,6 +768,7 @@ export function StaffCheckinWorkspace({
         <div className="mx-auto w-full max-w-[1440px] px-4 pb-4 sm:px-8 sm:pb-5 lg:px-10">
           <KpiMetricStrip
             items={kpiItems}
+            compactMobile
             ariaLabel="ตัวชี้วัดการเช็กอินวันนี้เฉพาะสนามที่ดูแล"
             className="rounded-lg shadow-none"
           />
@@ -653,15 +776,36 @@ export function StaffCheckinWorkspace({
       </div>
 
       {/* Main Content: Active Slot Bar + Unified Search/Filter Toolbar + Table */}
-      <main
-        id="dashboard-main"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 py-5 focus:outline-none sm:px-8 sm:py-6 lg:px-10"
-      >
-        {/* Active Slot Quick Focus Bar (1-click focus + Live Capacity) */}
+      <div className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 py-4 focus:outline-none sm:px-8 sm:py-6 lg:px-10">
+        {profileLoadWarning && !profileWarningDismissed ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle
+                className="size-4 shrink-0 text-slate-500"
+                aria-hidden="true"
+              />
+              <span className="font-secondary">
+                ไม่สามารถดึงข้อมูลโปรไฟล์เจ้าหน้าที่ได้ ระบบจึงแสดงข้อมูลสนามเริ่มต้นแทน
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setProfileWarningDismissed(true)}
+              aria-label="ปิดการแจ้งเตือน"
+              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        {/* Active Slot Quick Focus Bar (1-click focus + Live Capacity + Batch Overdue Cleanup) */}
         {activeSlot && activeSlotOccupancy ? (
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 aria-pressed={isViewingActiveSlotOnly}
@@ -686,21 +830,60 @@ export function StaffCheckinWorkspace({
                 </span>
               </button>
 
-              <span className="font-secondary text-xs text-slate-700 tabular-nums">
-                ความจุรอบนี้{" "}
-                <strong className="font-semibold text-slate-950">
-                  {activeSlotOccupancy.usedPlayers}/
-                  {activeSlotOccupancy.maxPlayers}
-                </strong>{" "}
-                คน (ว่าง{" "}
-                <strong className="font-semibold text-emerald-700">
-                  {activeSlotOccupancy.remainingPlayers}
-                </strong>{" "}
-                คน)
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-secondary text-xs text-slate-700 tabular-nums">
+                  ความจุรอบนี้{" "}
+                  <strong className="font-semibold text-slate-950">
+                    {activeSlotOccupancy.usedPlayers}/
+                    {activeSlotOccupancy.maxPlayers}
+                  </strong>{" "}
+                  คน (ว่าง{" "}
+                  <strong className="font-semibold text-emerald-700">
+                    {activeSlotOccupancy.remainingPlayers}
+                  </strong>{" "}
+                  คน)
+                </span>
+                <div
+                  role="progressbar"
+                  aria-valuenow={activeSlotOccupancy.occupancyPercent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="ความจุผู้เข้าใช้งานรอบปัจจุบัน"
+                  className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200"
+                >
+                  <div
+                    className={cn(
+                      "sfm-bar-reveal h-full rounded-full transition-[width] duration-300",
+                      activeSlotOccupancy.occupancyPercent >= 90
+                        ? "bg-rose-600"
+                        : activeSlotOccupancy.occupancyPercent >= 70
+                          ? "bg-gold-500"
+                          : "bg-brand-blue"
+                    )}
+                    style={{
+                      width: `${activeSlotOccupancy.occupancyPercent}%`,
+                    }}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {overduePendingCount > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleBatchMarkOverdue}
+                  className="min-h-8 border-gold-300 bg-gold-50 px-2.5 text-xs font-medium text-gold-900 hover:bg-gold-100"
+                >
+                  <TimerOff className="size-3.5 text-gold-700" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    บันทึกเกินเวลา ({overduePendingCount})
+                  </span>
+                </Button>
+              ) : null}
+
               <Badge variant="warning" className="gap-1.5 px-2.5 py-1">
                 <Clock className="size-3.5" aria-hidden="true" />
                 <span className="tabular-nums">
@@ -728,8 +911,22 @@ export function StaffCheckinWorkspace({
                     setVerificationState(null);
                   }
                 }}
-                placeholder="ค้นหารหัสจอง ชื่อผู้จอง หรือเบอร์โทร (กด Enter ตรวจรหัส)"
+                placeholder="ค้นหารหัสจอง ชื่อผู้จอง หรือเบอร์โทร"
                 ariaLabel="ค้นหาและตรวจสอบรหัสการจอง"
+                shortcutHint="/"
+                trailingAction={
+                  searchQuery.trim().length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="xs"
+                      onClick={() => handleVerifyQuery(searchQuery)}
+                      className="h-7 px-2.5 font-semibold"
+                    >
+                      ตรวจรหัส
+                    </Button>
+                  ) : undefined
+                }
                 hints={searchHints}
                 hintsTitle="ตัวอย่างรหัสจองในสนามนี้"
                 suggestions={searchSuggestions}
@@ -814,7 +1011,11 @@ export function StaffCheckinWorkspace({
             ) : null}
           </div>
 
-          <span className="font-secondary text-xs text-slate-600 tabular-nums">
+          <span
+            role="status"
+            aria-live="polite"
+            className="font-secondary text-xs text-slate-600 tabular-nums"
+          >
             แสดง {filteredBookings.length} จาก {facilityBookings.length} รายการ
           </span>
         </div>
@@ -824,6 +1025,7 @@ export function StaffCheckinWorkspace({
           <StaffCheckinVerificationBanner
             result={verificationResult}
             currentFacilityName={currentFacility.facilityName}
+            checkInButtonRef={checkInButtonRef}
             onCheckIn={handleCheckIn}
             onOpenDetail={(booking) => setDetailBookingId(booking.bookingId)}
             onDismiss={() =>
@@ -844,7 +1046,7 @@ export function StaffCheckinWorkspace({
           onCheckIn={handleCheckIn}
           onOpenDetail={(booking) => setDetailBookingId(booking.bookingId)}
         />
-      </main>
+      </div>
 
       {/* Sticky Mobile Bottom Thumb Bar (390px: เข้าถึงปุ่มค้นหารหัสและลงทะเบียนหน้าสนามด้วยมือเดียว) */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 py-2.5 md:hidden">
@@ -899,6 +1101,6 @@ export function StaffCheckinWorkspace({
         onCancelBooking={handleCancelBooking}
         onReopenBooking={handleReopenBooking}
       />
-    </div>
+    </main>
   );
 }
