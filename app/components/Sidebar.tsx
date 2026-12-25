@@ -96,18 +96,37 @@ export function Sidebar({
   const avatarInitial = getThaiInitial(user.fullName);
 
   const handleLogout = async () => {
-    // ส่งคำขอออกจากระบบ แจ้งอัปเดตสถานะ และพาไปยังหน้าเข้าสู่ระบบ
+    // ขอยืนยันก่อนออกจากระบบ ตรวจสอบผลตอบกลับจากเซิร์ฟเวอร์ และจัดการข้อผิดพลาดอย่างปลอดภัย
     if (isLoggingOut) return;
+
+    const confirmed = await notify.confirm({
+      title: "ยืนยันการออกจากระบบ?",
+      description:
+        "คุณต้องการออกจากระบบและกลับไปยังหน้าเข้าสู่ระบบใช่หรือไม่",
+      confirmText: "ออกจากระบบ",
+      cancelText: "ยกเลิก",
+      tone: "destructive",
+    });
+
+    if (!confirmed) return;
+
     setIsLoggingOut(true);
 
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } finally {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) {
+        throw new Error("logout_failed");
+      }
+
       notifyAuthChanged();
       notify.success("ออกจากระบบเรียบร้อยแล้ว");
       onNavigate?.();
       router.push("/login");
       router.refresh();
+    } catch {
+      notify.error("ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setIsLoggingOut(false);
     }
   };
 
@@ -115,7 +134,7 @@ export function Sidebar({
     <aside
       aria-label="แถบนำทางด้านข้าง"
       className={cn(
-        "flex h-full shrink-0 flex-col bg-brand-blue text-white transition-[width] duration-200 ease-out select-none",
+        "flex h-full shrink-0 flex-col bg-navy-surface text-white transition-[width] duration-200 ease-out motion-reduce:transition-none select-none",
         collapsed ? "w-[72px]" : "w-[248px]",
         className
       )}
@@ -148,7 +167,7 @@ export function Sidebar({
               <span className="block truncate font-primary text-sm font-bold tracking-tight text-white">
                 {roleTitle}
               </span>
-              <span className="block truncate font-secondary text-xs text-blue-100/80">
+              <span className="block truncate font-secondary text-xs text-blue-100">
                 SFM
               </span>
             </div>
@@ -159,9 +178,10 @@ export function Sidebar({
           <button
             type="button"
             onClick={onToggleCollapse}
+            aria-expanded={!collapsed}
             aria-label={collapsed ? "ขยายแถบเมนู" : "ย่อแถบเมนู"}
             title={collapsed ? "ขยายแถบเมนู" : "ย่อแถบเมนู"}
-            className="hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-blue-100/80 transition-colors duration-150 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow lg:inline-flex"
+            className="hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-blue-100 transition-colors duration-150 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow lg:inline-flex"
           >
             {collapsed ? (
               <PanelLeftOpen
@@ -184,9 +204,9 @@ export function Sidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="ปิดแถบเมนู"
-            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-blue-100 transition-colors duration-150 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow lg:hidden"
+            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-blue-100 transition-colors duration-150 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow lg:hidden"
           >
-            <X className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            <X className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
         ) : null}
       </div>
@@ -213,11 +233,11 @@ export function Sidebar({
                   aria-label={collapsed ? item.label : undefined}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "group flex h-10 items-center rounded-[10px] font-primary text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow",
+                    "group flex min-h-11 items-center rounded-[10px] font-primary text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow lg:h-10 lg:min-h-0",
                     collapsed ? "justify-center px-0" : "gap-3 px-3",
                     isActive
                       ? "bg-white/16 font-semibold text-white"
-                      : "font-medium text-blue-100/85 hover:bg-white/8 hover:text-white"
+                      : "font-medium text-blue-100 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   <IconComponent
@@ -225,7 +245,7 @@ export function Sidebar({
                       "size-[18px] shrink-0 transition-colors duration-150",
                       isActive
                         ? "text-brand-yellow"
-                        : "text-blue-100/75 group-hover:text-white"
+                        : "text-blue-100 group-hover:text-white"
                     )}
                     strokeWidth={isActive ? 2 : 1.65}
                     aria-hidden="true"
@@ -274,7 +294,7 @@ export function Sidebar({
                 <p className="truncate font-primary text-sm font-semibold text-white transition-colors group-hover:text-brand-yellow">
                   {user.fullName}
                 </p>
-                <p className="truncate font-secondary text-xs text-blue-100/75">
+                <p className="truncate font-secondary text-xs text-blue-100">
                   {roleTitle}
                 </p>
               </div>
@@ -287,7 +307,7 @@ export function Sidebar({
             disabled={isLoggingOut}
             aria-label="ออกจากระบบ"
             title="ออกจากระบบ"
-            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-blue-100/80 transition-colors duration-150 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow disabled:pointer-events-none disabled:opacity-50"
+            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-blue-100 transition-colors duration-150 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow disabled:pointer-events-none disabled:opacity-50 lg:size-9"
           >
             {isLoggingOut ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
