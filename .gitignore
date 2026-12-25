@@ -1,5 +1,6 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+docker-compose
 # dependencies
 /node_modules
 /.pnp
@@ -23,7 +24,6 @@
 # misc
 .DS_Store
 *.pem
-.agents
 # debug
 npm-debug.log*
 yarn-debug.log*
@@ -35,7 +35,10 @@ yarn-error.log*
 
 # vercel
 .vercel
-
+.agents/skills/impeccable
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# user uploads
+/public/uploads/
