@@ -1,1 +1,0 @@
-ALTER TABLE `tb_facilties` ADD `facility_imgpath` varchar(255);

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import gsap from "gsap";
-import { SectionItem, SectionIndicatorProps } from "@/types/ui/Section";
+import { SectionItem, SectionIndicatorProps } from "@/app/types/Scteion";
 
 
 const DEFAULT_SECTIONS: SectionItem[] = [
@@ -14,7 +14,6 @@ const DEFAULT_SECTIONS: SectionItem[] = [
 export default function SectionIndicator({
   sections = DEFAULT_SECTIONS,
 }: SectionIndicatorProps) {
-  // แถบจุดนำทางด้านขวาสำหรับดูตำแหน่งและเลื่อนไปยังแต่ละส่วนของหน้าแรก
   const [activeSection, setActiveSection] = useState<string>(
     sections[0]?.id ?? "hero"
   );
@@ -23,7 +22,6 @@ export default function SectionIndicator({
 
   // GSAP Entrance Animation สำหรับจุดบอกตำแหน่งด้านขวา
   useEffect(() => {
-    // เล่นแอนิเมชันเปิดตัวจุดนำทางด้านขวาเมื่อโหลดหน้า
     const navEl = navRef.current;
     if (!navEl) return;
 
@@ -35,7 +33,6 @@ export default function SectionIndicator({
         isReducedMotion: "(prefers-reduced-motion: reduce)",
       },
       (context) => {
-        // ตรวจสอบการตั้งค่าลดการเคลื่อนไหวและเล่นแอนิเมชันจุดนำทาง
         const { isMotionAllowed } = context.conditions as {
           isMotionAllowed: boolean;
           isReducedMotion: boolean;
@@ -68,7 +65,6 @@ export default function SectionIndicator({
 
   // GSAP Pulse เมื่อเปลี่ยน Section ที่กำลังเปิดดู
   useEffect(() => {
-    // เล่นแอนิเมชันเน้นจุดนำทางเมื่อเปลี่ยนส่วนที่กำลังแสดงผล
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
       return;
@@ -91,9 +87,7 @@ export default function SectionIndicator({
   }, [activeSection]);
 
   useEffect(() => {
-    // ติดตามตำแหน่งการเลื่อนหน้าจอเพื่อไฮไลต์จุดนำทางของส่วนที่กำลังดูอยู่
     const handleScroll = () => {
-      // คำนวณส่วนของหน้าที่อยู่ในมุมมองปัจจุบันเพื่ออัปเดตจุดที่ใช้งาน
       const viewportHeight = window.innerHeight;
       const scrollPosition = window.scrollY;
       const documentHeight = document.documentElement.scrollHeight;
@@ -131,14 +125,12 @@ export default function SectionIndicator({
     window.addEventListener("resize", handleScroll, { passive: true });
 
     return () => {
-      // ลบตัวดักจับเหตุการณ์ scroll และ resize เมื่อถอดคอมโพเนนต์
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", handleScroll);
     };
   }, [sections]);
 
   const scrollToSection = (id: string) => {
-    // เลื่อนหน้าจออย่างนุ่มนวลไปยังส่วนที่ผู้ใช้คลิกเลือก
     setActiveSection(id);
     const element = document.getElementById(id);
     if (element) {

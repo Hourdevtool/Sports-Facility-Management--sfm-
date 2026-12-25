@@ -5,13 +5,10 @@ import Image from "next/image"
 import Link from "next/link"
 
 export default function Footer() {
-  // ส่วนท้ายของเว็บไซต์พร้อมปุ่มเลื่อนกลับขึ้นด้านบนและลิงก์เมนูระบบ
   const [showScrollTop, setShowScrollTop] = useState(false)
 
   useEffect(() => {
-    // ติดตามระยะการเลื่อนหน้าจอเพื่อแสดงหรือซ่อนปุ่มกลับขึ้นด้านบน
     const handleScroll = () => {
-      // แสดงปุ่มกลับขึ้นด้านบนเมื่อเลื่อนหน้าจอลงมามากกว่า 250px
       if (window.scrollY > 250) {
         setShowScrollTop(true)
       } else {
@@ -23,7 +20,6 @@ export default function Footer() {
   }, [])
 
   const scrollToTop = () => {
-    // เลื่อนหน้าจอกลับขึ้นไปด้านบนสุดอย่างนุ่มนวล
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" })
     }
