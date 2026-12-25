@@ -26,7 +26,9 @@ export interface GuidedSearchInputProps {
   readonly placeholder?: string;
   readonly ariaLabel?: string;
   readonly hints?: readonly string[];
+  readonly hintsLabel?: string;
   readonly quickFilters?: readonly GuidedSearchQuickFilter[];
+  readonly quickFiltersLabel?: string;
   readonly suggestions?: readonly GuidedSearchSuggestion[];
   readonly onSelectSuggestion?: (suggestion: GuidedSearchSuggestion) => void;
   readonly className?: string;
@@ -43,7 +45,9 @@ export function GuidedSearchInput({
   placeholder = "ค้นหาข้อมูล...",
   ariaLabel = "ค้นหาข้อมูล",
   hints = [],
+  hintsLabel = "ค้นหาได้จากชื่อ อีเมล หรือเบอร์โทร",
   quickFilters = [],
+  quickFiltersLabel = "กรองสถานะ",
   suggestions = [],
   onSelectSuggestion,
   className,
@@ -81,8 +85,8 @@ export function GuidedSearchInput({
   const isSuggestionsOpen = open && hasQuery && visibleSuggestions.length > 0;
   const activeOptionId =
     isSuggestionsOpen &&
-    highlightedIndex >= 0 &&
-    highlightedIndex < visibleSuggestions.length
+      highlightedIndex >= 0 &&
+      highlightedIndex < visibleSuggestions.length
       ? `${listboxId}-option-${highlightedIndex}`
       : undefined;
 
@@ -193,12 +197,12 @@ export function GuidedSearchInput({
 
       {open && hasPopoverContent ? (
         <div
-          className="absolute right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-lg border border-slate-200/90 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]"
+          className="absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_14px_36px_rgba(15,23,42,0.16)]"
         >
           {quickFilters.length > 0 ? (
             <div className="border-b border-slate-100 px-3 py-2.5">
               <p className="font-secondary text-xs font-medium text-slate-400">
-                กรองสถานะ
+                {quickFiltersLabel}
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {quickFilters.map((filter) => (
@@ -227,7 +231,7 @@ export function GuidedSearchInput({
           {!hasQuery && hints.length > 0 ? (
             <div className="px-3 py-2.5">
               <p className="font-secondary text-xs font-medium text-slate-400">
-                ค้นหาได้จากชื่อ อีเมล หรือเบอร์โทร
+                {hintsLabel}
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {hints.map((hint) => (
