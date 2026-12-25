@@ -19,7 +19,7 @@ function ProtectedLayoutFallback() {
       aria-label="กำลังโหลดพื้นที่ทำงาน"
       className="flex min-h-dvh bg-white"
     >
-      <div className="hidden w-[248px] shrink-0 bg-brand-blue lg:block" />
+      <div className="hidden w-[248px] shrink-0 bg-navy-surface lg:block" />
       <div className="mx-auto w-full max-w-[1140px] flex-1 px-5 py-8 sm:px-10 sm:py-10">
         <Skeleton className="h-8 w-48 rounded-lg" />
         <Skeleton className="mt-8 h-24 w-full rounded-lg" />
