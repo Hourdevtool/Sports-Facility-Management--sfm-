@@ -102,6 +102,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration ?? 4500,
       id: options?.id,
+      action: options?.action,
     });
   },
 
@@ -111,6 +112,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration ?? 4000,
       id: options?.id,
+      action: options?.action,
     });
   },
 

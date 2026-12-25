@@ -69,15 +69,27 @@ export function KpiMetricStrip({
           className
         )}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          className={cn(
+            "grid grid-cols-1",
+            items.length === 3
+              ? "md:grid-cols-3"
+              : "sm:grid-cols-2 lg:grid-cols-4"
+          )}
+        >
           {items.map((item) => (
             <article
               key={item.id}
-              className="flex flex-col justify-between gap-3 border-t border-slate-200/80 p-5 first:border-t-0 sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(odd)]:border-r lg:border-t-0 lg:border-l lg:first:border-l-0 lg:[&:nth-child(odd)]:border-r-0"
+              className={cn(
+                "flex flex-col justify-between gap-2.5 border-t border-slate-200/80 p-4 first:border-t-0 sm:gap-3 sm:p-5",
+                items.length === 3
+                  ? "md:border-t-0 md:border-l md:first:border-l-0"
+                  : "sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(odd)]:border-r lg:border-t-0 lg:border-l lg:first:border-l-0 lg:[&:nth-child(odd)]:border-r-0"
+              )}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1">
-                  <span className="truncate font-secondary text-xs font-medium text-slate-500">
+                  <span className="truncate font-secondary text-xs font-medium text-slate-600">
                     {item.label}
                   </span>
                   {item.tooltipText ? (
@@ -86,8 +98,9 @@ export function KpiMetricStrip({
                         render={
                           <button
                             type="button"
-                            aria-label={`คำอธิบาย ${item.label}`}
-                            className="-my-3 -mr-2 flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 sm:my-0 sm:mr-0 sm:min-h-6 sm:min-w-6 motion-reduce:transition-none"
+                            title={item.tooltipText}
+                            aria-label={`${item.label}: ${item.tooltipText}`}
+                            className="-my-3 -mr-2 flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 sm:my-0 sm:mr-0 sm:min-h-6 sm:min-w-6 motion-reduce:transition-none"
                           />
                         }
                       >
