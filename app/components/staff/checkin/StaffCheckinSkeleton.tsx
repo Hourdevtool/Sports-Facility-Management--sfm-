@@ -23,7 +23,7 @@ export function StaffCheckinSkeleton() {
 
             <div className="flex items-center gap-2">
               <Skeleton className="h-10 w-36 rounded-[10px]" />
-              <Skeleton className="hidden h-10 w-40 rounded-[10px] sm:block" />
+              <Skeleton className="hidden h-10 w-40 rounded-[10px] md:block" />
             </div>
           </div>
         </div>

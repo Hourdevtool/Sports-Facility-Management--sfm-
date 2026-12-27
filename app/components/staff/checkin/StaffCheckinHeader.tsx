@@ -143,22 +143,28 @@ export function StaffCheckinHeader({
                 </p>
               </div>
 
-              <DropdownMenuSeparator />
+              {process.env.NODE_ENV === "development" ? (
+                <>
+                  <DropdownMenuSeparator />
 
-              <DropdownMenuLabel className="text-slate-700">
-                สลับดูข้อมูลสนามอื่น (ทดสอบ Frontend)
-              </DropdownMenuLabel>
-              {allProfiles.map((profile) => (
-                <DropdownMenuCheckboxItem
-                  key={profile.staffId}
-                  checked={profile.staffId === currentProfile.staffId}
-                  onCheckedChange={() => onSelectStaffProfile(profile.staffId)}
-                >
-                  <span className="truncate">
-                    {profile.fullName} · {profile.facility.facilityName}
-                  </span>
-                </DropdownMenuCheckboxItem>
-              ))}
+                  <DropdownMenuLabel className="text-slate-700">
+                    สลับดูข้อมูลสนามอื่น (ทดสอบ Frontend)
+                  </DropdownMenuLabel>
+                  {allProfiles.map((profile) => (
+                    <DropdownMenuCheckboxItem
+                      key={profile.staffId}
+                      checked={profile.staffId === currentProfile.staffId}
+                      onCheckedChange={() =>
+                        onSelectStaffProfile(profile.staffId)
+                      }
+                    >
+                      <span className="truncate">
+                        {profile.fullName} · {profile.facility.facilityName}
+                      </span>
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -167,7 +173,7 @@ export function StaffCheckinHeader({
             variant="primary"
             size="default"
             onClick={onOpenOnsiteRegistration}
-            className="hidden min-h-10 px-4 font-semibold sm:inline-flex"
+            className="hidden min-h-10 px-4 font-semibold md:inline-flex"
           >
             <UserPlus className="size-4" aria-hidden="true" />
             <span>ลงทะเบียนหน้าสนาม</span>

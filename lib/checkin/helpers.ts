@@ -107,7 +107,7 @@ export function getCurrentActiveSlot(
   const upcomingSlot = slots.find(
     (slot) => parseTimeToMinutes(slot.openTime) > nowMinutes
   );
-  return upcomingSlot ?? slots[0] ?? null;
+  return upcomingSlot ?? null;
 }
 
 export function isBookingOverdue(

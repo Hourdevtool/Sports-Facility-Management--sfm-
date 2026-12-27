@@ -174,10 +174,10 @@ export function StaffCheckinTable({
                 {item.status === "pending" ? (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="brand"
                     size="lg"
                     onClick={() => onCheckIn(item)}
-                    className="min-h-11 w-full bg-brand-blue font-semibold text-white hover:bg-button-primary hover:text-white"
+                    className="min-h-11 w-full font-semibold"
                   >
                     <CheckCircle2 className="size-4" aria-hidden="true" />
                     <span>เช็กอิน</span>
@@ -327,10 +327,10 @@ export function StaffCheckinTable({
                       {item.status === "pending" ? (
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="brand"
                           size="sm"
                           onClick={() => onCheckIn(item)}
-                          className="min-h-9 bg-brand-blue px-3 font-semibold text-white hover:bg-button-primary hover:text-white"
+                          className="min-h-9 px-3 font-semibold"
                         >
                           <CheckCircle2
                             className="size-3.5"

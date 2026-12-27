@@ -58,9 +58,10 @@ export function BookingDetailSheet({
         <div className="space-y-2.5">
           <Button
             type="button"
+            variant="brand"
             size="lg"
             onClick={() => onCheckIn(booking)}
-            className="h-11 w-full bg-brand-blue font-semibold text-white hover:bg-button-primary"
+            className="h-11 w-full font-semibold"
           >
             <CheckCircle2 className="size-4" aria-hidden="true" />
             <span>ยืนยันเช็กอิน</span>
@@ -74,10 +75,10 @@ export function BookingDetailSheet({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button
               type="button"
-              variant="gold"
+              variant="outline"
               size="default"
               onClick={() => onMarkForfeited(booking)}
-              className="min-h-11 font-medium sm:min-h-10"
+              className="min-h-11 border-gold-300 bg-gold-50 font-medium text-gold-900 hover:bg-gold-100 sm:min-h-10"
             >
               <TimerOff className="size-4" aria-hidden="true" />
               <span>สละสิทธิ์/เกินเวลา</span>

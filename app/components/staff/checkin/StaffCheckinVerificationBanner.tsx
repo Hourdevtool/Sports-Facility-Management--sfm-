@@ -154,7 +154,9 @@ export function StaffCheckinVerificationBanner({
           <span className="inline-flex items-center gap-1 tabular-nums">
             <Clock className="size-3.5 text-slate-500" aria-hidden="true" />
             รอบ {booking.slotLabel}
-            {booking.checkedInAt ? ` · เช็กอิน ${booking.checkedInAt}` : ""}
+            {booking.checkedInAt
+              ? ` · เช็กอินเข้าสนามแล้ว (${booking.checkedInAt})`
+              : ""}
           </span>
         </div>
       </div>
@@ -164,9 +166,10 @@ export function StaffCheckinVerificationBanner({
           <Button
             ref={checkInButtonRef}
             type="button"
+            variant="brand"
             size="default"
             onClick={() => onCheckIn(booking)}
-            className="min-h-11 bg-brand-blue font-semibold text-white hover:bg-button-primary sm:min-h-9"
+            className="min-h-11 font-semibold sm:min-h-9"
           >
             <CheckCircle2 className="size-4" aria-hidden="true" />
             <span>เช็กอินทันที</span>

@@ -264,10 +264,14 @@ export function StaffCheckinWorkspace({
     activeSlot?.timeSlotId,
   ]);
 
-  const searchHints = React.useMemo<readonly string[]>(
-    () => facilityBookings.slice(0, 3).map((item) => item.bookingCode),
-    [facilityBookings]
-  );
+  const searchHints = React.useMemo<readonly string[]>(() => {
+    const pendingBookings = facilityBookings.filter(
+      (item) => item.status === "pending"
+    );
+    const source =
+      pendingBookings.length > 0 ? pendingBookings : facilityBookings;
+    return source.slice(0, 3).map((item) => item.bookingCode);
+  }, [facilityBookings]);
 
   const searchSuggestions = React.useMemo<readonly GuidedSearchSuggestion[]>(
     () =>
@@ -779,26 +783,37 @@ export function StaffCheckinWorkspace({
       <div className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 py-4 focus:outline-none sm:px-8 sm:py-6 lg:px-10">
         {profileLoadWarning && !profileWarningDismissed ? (
           <div
-            role="status"
-            className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700"
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-gold-300 bg-gold-50 px-3.5 py-2.5 text-xs text-gold-900"
           >
             <div className="flex items-center gap-2">
               <AlertCircle
-                className="size-4 shrink-0 text-slate-500"
+                className="size-4 shrink-0 text-gold-700"
                 aria-hidden="true"
               />
               <span className="font-secondary">
-                ไม่สามารถดึงข้อมูลโปรไฟล์เจ้าหน้าที่ได้ ระบบจึงแสดงข้อมูลสนามเริ่มต้นแทน
+                ไม่สามารถดึงข้อมูลโปรไฟล์เจ้าหน้าที่ได้ ระบบจึงแสดงข้อมูลสนามเริ่มต้นชั่วคราว
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setProfileWarningDismissed(true)}
-              aria-label="ปิดการแจ้งเตือน"
-              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => window.location.reload()}
+                className="h-7 border-gold-300 bg-white px-2.5 text-xs font-medium text-gold-900 hover:bg-gold-100"
+              >
+                โหลดข้อมูลใหม่
+              </Button>
+              <button
+                type="button"
+                onClick={() => setProfileWarningDismissed(true)}
+                aria-label="ปิดการแจ้งเตือน"
+                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-gold-800 transition-colors hover:bg-gold-200/60 hover:text-gold-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -855,7 +870,7 @@ export function StaffCheckinWorkspace({
                     className={cn(
                       "sfm-bar-reveal h-full rounded-full transition-[width] duration-300",
                       activeSlotOccupancy.occupancyPercent >= 90
-                        ? "bg-rose-600"
+                        ? "bg-destructive"
                         : activeSlotOccupancy.occupancyPercent >= 70
                           ? "bg-gold-500"
                           : "bg-brand-blue"

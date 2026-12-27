@@ -156,12 +156,7 @@ export function KpiMetricStrip({
                   <TrendIcon trend={item.trend} />
                   <span>{item.deltaLabel}</span>
                 </Badge>
-                <span
-                  className={cn(
-                    "font-secondary text-xs text-slate-600",
-                    isCompactThree && "hidden sm:inline"
-                  )}
-                >
+                <span className="font-secondary text-xs leading-snug text-slate-600">
                   {item.comparisonLabel}
                 </span>
               </div>

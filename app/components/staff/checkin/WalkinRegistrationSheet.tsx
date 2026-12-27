@@ -118,6 +118,7 @@ function WalkinRegistrationForm({
   );
   const [errors, setErrors] = React.useState<FormErrors>({});
 
+  const timeSlotTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const fullNameInputRef = React.useRef<HTMLInputElement | null>(null);
   const phoneInputRef = React.useRef<HTMLInputElement | null>(null);
   const playersInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -284,7 +285,9 @@ function WalkinRegistrationForm({
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
-      if (nextErrors.fullName) {
+      if (nextErrors.timeSlotId) {
+        timeSlotTriggerRef.current?.focus();
+      } else if (nextErrors.fullName) {
         fullNameInputRef.current?.focus();
       } else if (nextErrors.phoneNumber) {
         phoneInputRef.current?.focus();
@@ -394,8 +397,10 @@ function WalkinRegistrationForm({
           }}
         >
           <SelectTrigger
+            ref={timeSlotTriggerRef}
             id="onsite-timeslot"
             aria-label="เลือกรอบเวลาที่เข้าใช้งาน"
+            aria-invalid={Boolean(errors.timeSlotId)}
             aria-describedby={
               errors.timeSlotId ? "onsite-timeslot-error" : undefined
             }
@@ -608,7 +613,21 @@ function WalkinRegistrationForm({
 
       {/* เวลาเช็กอิน */}
       <div className="space-y-1.5">
-        <Label htmlFor="onsite-checkin-time">เวลาเช็กอิน</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="onsite-checkin-time">เวลาเช็กอิน</Label>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              setCheckinTime(formatCurrentThaiTimeInput());
+              setErrors((prev) => ({ ...prev, checkinTime: undefined }));
+            }}
+            className="h-6 px-2 font-secondary text-xs text-brand-blue hover:bg-blue-50"
+          >
+            เวลาตอนนี้
+          </Button>
+        </div>
         <div className="relative">
           <Clock
             className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-500"
