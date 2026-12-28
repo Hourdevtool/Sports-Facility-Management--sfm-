@@ -4,7 +4,6 @@ import type { FacilityStatus } from "@/types/facility";
 export type StaffBookingStatus =
   | "pending"
   | "checked_in"
-  | "forfeited"
   | "cancelled";
 
 export type StaffBookingFilterStatus = "all" | StaffBookingStatus;
@@ -117,4 +116,14 @@ export interface StaffCheckinKpiSummary {
   readonly onsiteCount: number;
   readonly forfeitedCount: number;
   readonly pendingCount: number;
+}
+
+
+export interface StaffCheckinDashboardDTO {
+  readonly facility: StaffAssignedFacility;
+  readonly bookings: readonly StaffBookingItem[];
+}
+
+export interface UpdateBookingStatusInput {
+  readonly status: StaffBookingStatus;
 }
