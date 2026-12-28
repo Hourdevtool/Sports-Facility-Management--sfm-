@@ -604,8 +604,8 @@ export function StaffCheckinWorkspace({
 
   const handleSubmitOnsiteRegistration = async (
     input: OnsiteRegistrationInput
-  ) => {
-    if (!currentFacility) return;
+  ): Promise<boolean> => {
+    if (!currentFacility) return false;
 
     const res = await requestJson<StaffBookingItem>(
       "/api/staff/checkin/onsite",
@@ -615,7 +615,7 @@ export function StaffCheckinWorkspace({
 
     if (!res.ok) {
       notify.error(res.message);
-      return;
+      return false;
     }
 
     const newItem = res.data;
@@ -646,6 +646,7 @@ export function StaffCheckinWorkspace({
     notify.success(`ลงทะเบียนหน้าสนามสำเร็จ (${newItem.bookingCode})`, {
       description: `${newItem.bookerName} · รอบ ${newItem.slotLabel}`,
     });
+    return true;
   };
 
   const handleResetFilters = () => {
@@ -1006,7 +1007,7 @@ export function StaffCheckinWorkspace({
         facilityBookings={facilityBookings}
         activeSlotId={activeSlot?.timeSlotId ?? null}
         onClose={() => setOnsiteSheetOpen(false)}
-        onSubmit={(input) => void handleSubmitOnsiteRegistration(input)}
+        onSubmit={handleSubmitOnsiteRegistration}
       />
 
       {/* แผงรายละเอียดการจอง */}

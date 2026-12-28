@@ -29,12 +29,12 @@ const FACILITY_OPTION_COLUMNS = {
   facility_name: tb_facilties.facility_name,
   sport_type: tb_facilties.sport_type,
   status: tb_facilties.status,
-  sfaff_id: tb_facilties.sfaff_id,
+  staff_id: tb_facilties.staff_id,
 } as const;
 
 const FACILITY_DETAIL_COLUMNS = {
   facility_id: tb_facilties.facility_id,
-  sfaff_id: tb_facilties.sfaff_id,
+  staff_id: tb_facilties.staff_id,
   facility_name: tb_facilties.facility_name,
   sport_type: tb_facilties.sport_type,
   max_player: tb_facilties.max_player,
@@ -244,7 +244,7 @@ function toFacilityOptionDTO(row: {
   readonly facility_name: string;
   readonly sport_type: string;
   readonly status: boolean;
-  readonly sfaff_id: string | null;
+  readonly staff_id: string | null;
 }): FacilityOptionDTO {
   // แปลงข้อมูลสนามเป็น FacilityOptionDTO สำหรับใช้ในตัวเลือก
   return {
@@ -252,14 +252,14 @@ function toFacilityOptionDTO(row: {
     name: row.facility_name,
     sportType: row.sport_type,
     status: row.status ? "open" : "maintenance",
-    assignedStaffId: row.sfaff_id ?? null,
+    assignedStaffId: row.staff_id ?? null,
   };
 }
 
 function toFacilityItemDTO(
   row: {
     readonly facility_id: number;
-    readonly sfaff_id: string | null;
+    readonly staff_id: string | null;
     readonly facility_name: string;
     readonly sport_type: string;
     readonly max_player: number | null;
@@ -280,10 +280,10 @@ function toFacilityItemDTO(
     timeSlots,
     status: row.status ? "open" : "maintenance",
     imageUrl: row.facility_imgpath ?? null,
-    staffId: row.sfaff_id ?? null,
+    staffId: row.staff_id ?? null,
     staffName: row.staff_full_name ?? null,
     staffStatus:
-      row.sfaff_id === null
+      row.staff_id === null
         ? null
         : row.staff_status === false
           ? "suspended"
@@ -354,7 +354,7 @@ async function getFacilityById(
   const [row] = await db
     .select(FACILITY_DETAIL_COLUMNS)
     .from(tb_facilties)
-    .leftJoin(tb_users, eq(tb_facilties.sfaff_id, tb_users.user_id))
+    .leftJoin(tb_users, eq(tb_facilties.staff_id, tb_users.user_id))
     .where(eq(tb_facilties.facility_id, facilityId))
     .limit(1);
 
@@ -389,10 +389,10 @@ async function findOtherFacilityByStaff(
   const condition =
     excludeFacilityId !== undefined
       ? and(
-          eq(tb_facilties.sfaff_id, staffId),
+          eq(tb_facilties.staff_id, staffId),
           ne(tb_facilties.facility_id, excludeFacilityId)
         )
-      : eq(tb_facilties.sfaff_id, staffId);
+      : eq(tb_facilties.staff_id, staffId);
 
   const [conflict] = await db
     .select({
@@ -414,7 +414,7 @@ export async function listFacilities(): Promise<
   const rows = await db
     .select(FACILITY_DETAIL_COLUMNS)
     .from(tb_facilties)
-    .leftJoin(tb_users, eq(tb_facilties.sfaff_id, tb_users.user_id))
+    .leftJoin(tb_users, eq(tb_facilties.staff_id, tb_users.user_id))
     .orderBy(asc(tb_facilties.facility_id));
 
   const slotsMap = await loadFacilityTimeSlotsMap(
@@ -484,7 +484,7 @@ export async function createFacility(
     const [inserted] = await tx
       .insert(tb_facilties)
       .values({
-        sfaff_id: input.staffId,
+        staff_id: input.staffId,
         facility_name: input.name,
         sport_type: input.sportType,
         max_player: input.maxPlayers,
@@ -666,7 +666,7 @@ export async function updateFacility(
     await tx
       .update(tb_facilties)
       .set({
-        sfaff_id: input.staffId,
+        staff_id: input.staffId,
         facility_name: input.name,
         sport_type: input.sportType,
         max_player: input.maxPlayers,
@@ -880,8 +880,8 @@ export async function assignStaffToFacility(
   if (rawInput.facilityId === null) {
     await db
       .update(tb_facilties)
-      .set({ sfaff_id: null, update_at: new Date() })
-      .where(eq(tb_facilties.sfaff_id, staffId));
+      .set({ staff_id: null, update_at: new Date() })
+      .where(eq(tb_facilties.staff_id, staffId));
 
     return { ok: true, data: null };
   }
@@ -918,17 +918,17 @@ export async function assignStaffToFacility(
     // เคลียร์สนามเดิมของเจ้าหน้าที่คนนี้ให้ว่างก่อน เพื่อรักษาเงื่อนไข 1 เจ้าหน้าที่ต่อ 1 สนาม
     await tx
       .update(tb_facilties)
-      .set({ sfaff_id: null, update_at: now })
+      .set({ staff_id: null, update_at: now })
       .where(
         and(
-          eq(tb_facilties.sfaff_id, staffId),
+          eq(tb_facilties.staff_id, staffId),
           ne(tb_facilties.facility_id, facilityId)
         )
       );
 
     await tx
       .update(tb_facilties)
-      .set({ sfaff_id: staffId, update_at: now })
+      .set({ staff_id: staffId, update_at: now })
       .where(eq(tb_facilties.facility_id, facilityId));
   });
 
@@ -936,7 +936,7 @@ export async function assignStaffToFacility(
     ok: true,
     data: toFacilityOptionDTO({
       ...facility,
-      sfaff_id: staffId,
+      staff_id: staffId,
     }),
   };
 }

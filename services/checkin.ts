@@ -161,7 +161,7 @@ export async function getStaffCheckinDashboard(
       slotLabel: `${openTime} - ${closeTime}`,
       openTime,
       closeTime,
-      status: row.status ? "checked_in" : "pending",
+      status: row.status,
       sourceType: "advance",
       bookedAt: row.booking_date ? formatTimeHHMM(row.booking_date) : "",
       checkedInAt: row.checkin_time ? formatTimeHHMM(row.checkin_time) : null,
@@ -249,20 +249,24 @@ export async function updateBookingStatusByStaff(
     return { ok: false, status: 404, message: GENERIC_CHECKIN_ERROR };
   }
 
+  const typedStatus = nextStatus as StaffBookingStatus;
+
   await db
     .update(tb_bookings)
-    .set({
-      // ถ้าปรับ schema เป็น enum แล้วให้เก็บ nextStatus ตรงๆ และตั้ง checkin_time เป็น Date หรือ null
-      status: nextStatus === "checked_in",
-      checkin_time: new Date(),
-    })
+    .set(
+      typedStatus === "checked_in"
+        ? { status: typedStatus, checkin_time: new Date() }
+        : typedStatus === "pending"
+          ? { status: typedStatus, checkin_time: null }
+          : { status: typedStatus }
+    )
     .where(eq(tb_bookings.booking_id, bookingId));
 
   return {
     ok: true,
     data: {
       bookingId,
-      status: nextStatus as StaffBookingStatus,
+      status: typedStatus,
     },
   };
 }

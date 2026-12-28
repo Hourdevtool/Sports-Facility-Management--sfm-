@@ -72,25 +72,31 @@ export type StaffCheckinVerificationResult =
       readonly query: string;
     };
 
+export type BookableUserRole = "user" | "coach";
+
+export interface BookableUserOptionDTO {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly username: string;
+  readonly phoneNumber: string;
+  readonly role: BookableUserRole;
+}
+
 export interface OnsiteRegistrationInput {
   readonly timeSlotId: number;
-  readonly fullName: string;
-  readonly phoneNumber: string;
+  readonly userId: string;
   readonly usageType: BookingUsageType;
   readonly playerCount: number;
   readonly checkinTime: string;
-  readonly note: string;
 }
 
 export interface OnsiteFormDraft {
   readonly facilityId: number;
   readonly timeSlotId: number;
-  readonly fullName: string;
-  readonly phoneNumber: string;
+  readonly selectedUser: BookableUserOptionDTO | null;
   readonly usageType: BookingUsageType;
   readonly playerCount: string;
   readonly checkinTime: string;
-  readonly note: string;
 }
 
 export interface SlotCapacitySummary {
