@@ -26,6 +26,7 @@ export const tb_bookings = mysqlTable("tb_bookings",{
     user_id:varchar({ length: 36 }).notNull().references(() => tb_users.user_id, { onDelete: "restrict" }),
     time_id:int().notNull().references(()=>tb_facilities_time.time_id, { onDelete: "restrict" }),
     booking_code:varchar({length:20}).notNull().unique(),
+    Headcount:int().notNull().default(1),
     booking_date:timestamp(),
     booking_type:varchar({length:50}).notNull(),
     status:boolean().default(false).notNull(),

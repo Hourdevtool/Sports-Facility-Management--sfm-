@@ -78,6 +78,8 @@
           "03h8tb2a1kli98srzw7975zdf",
           "03h8tb2a1kli98srzwa2lyugo",
           "03h8tb2a1q2v5kd78db1kdqhn",
+          "03hhx3jsknb7dn18qjp3sxq6c",
+          "03hhx3q1zhed0sc6qkickzann",
           "03h8tb2a1q2v5kd78dd9egm9l",
           "03hazmrh1mm1yrcrcs0s8pr67"
         ],
@@ -219,6 +221,7 @@
           "03h8tb2a5iqukc81y7bcl2dal",
           "03h8tb2a5iqukc81y7goispr6",
           "03h8tb2a5ocnem2pf2vi6ydz7",
+          "03hhx3xqgmef1qkscfpewaac5",
           "03h8tb2a5ocnem2pf2xw4yhi8",
           "03h8tb2a5ocnem2pf305ql81b"
         ],
@@ -374,6 +377,20 @@
         "tableId": "03h8tb2a0nr078hwby5yq1d91",
         "name": "created_at",
         "dataType": "DATETIME",
+        "options": 0
+      },
+      "03hhx3jsknb7dn18qjp3sxq6c": {
+        "id": "03hhx3jsknb7dn18qjp3sxq6c",
+        "tableId": "03h8tb2a0nr078hwby5yq1d91",
+        "name": "profile_path",
+        "dataType": "TEXT",
+        "options": 0
+      },
+      "03hhx3q1zhed0sc6qkickzann": {
+        "id": "03hhx3q1zhed0sc6qkickzann",
+        "tableId": "03h8tb2a0nr078hwby5yq1d91",
+        "name": "committee_position",
+        "dataType": "ENUM",
         "options": 0
       },
       "03h8tb2a1q2v5kd78dhyxmcfq": {
@@ -803,6 +820,14 @@
         "tableId": "03h8tb2a5iqukc81y78bsn0pn",
         "name": "time_id",
         "dataType": "int",
+        "options": 8
+      },
+      "03hhx3xqgmef1qkscfpewaac5": {
+        "id": "03hhx3xqgmef1qkscfpewaac5",
+        "tableId": "03h8tb2a5iqukc81y78bsn0pn",
+        "name": "Headcount",
+        "dataType": "INT",
+        "default": "1",
         "options": 8
       },
       "03h8tb2a5ocnem2pf33o7i3zh": {
