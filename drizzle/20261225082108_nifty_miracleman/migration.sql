@@ -1,0 +1,1 @@
+ALTER TABLE `tb_facilities_time` RENAME COLUMN `satus` TO `status`;

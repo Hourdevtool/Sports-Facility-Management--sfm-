@@ -1,3 +1,4 @@
+import { profile } from "console";
 import {
   mysqlTable,
   varchar,
@@ -19,5 +20,6 @@ export const tb_users = mysqlTable("tb_users", {
     .default("user")
     .notNull(),
   committee_position:varchar({length:100}),
+  profile_path:varchar({length:255}),
   created_at: timestamp(),
 });

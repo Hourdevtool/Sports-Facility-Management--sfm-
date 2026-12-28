@@ -37,6 +37,7 @@ export interface KpiStripItem {
 export interface KpiMetricStripProps {
   readonly items: readonly KpiStripItem[];
   readonly ariaLabel?: string;
+  readonly compactMobile?: boolean;
   readonly className?: string;
 }
 

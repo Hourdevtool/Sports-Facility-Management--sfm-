@@ -6,6 +6,7 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/app/components/ui/sheet";
@@ -23,6 +24,7 @@ export interface SlideOverSheetProps {
   readonly title: string;
   readonly description?: string;
   readonly children: React.ReactNode;
+  readonly footer?: React.ReactNode;
   readonly className?: string;
   readonly resizable?: boolean;
   readonly defaultWidth?: number;
@@ -37,6 +39,7 @@ export function SlideOverSheet({
   title,
   description,
   children,
+  footer,
   className,
   resizable = true,
   defaultWidth = DEFAULT_DRAWER_WIDTH,
@@ -165,6 +168,17 @@ export function SlideOverSheet({
           className
         )}
       >
+        <SheetHeader>
+          <SheetTitle>{title}</SheetTitle>
+          {description ? (
+            <SheetDescription>{description}</SheetDescription>
+          ) : null}
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+
+        {footer ? <SheetFooter>{footer}</SheetFooter> : null}
+
         {applyDesktopWidth ? (
           <div
             role="separator"
@@ -192,15 +206,6 @@ export function SlideOverSheet({
             />
           </div>
         ) : null}
-
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
-          {description ? (
-            <SheetDescription>{description}</SheetDescription>
-          ) : null}
-        </SheetHeader>
-
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
       </SheetContent>
     </Sheet>
   );

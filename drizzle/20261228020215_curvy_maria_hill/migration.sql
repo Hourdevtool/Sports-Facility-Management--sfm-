@@ -1,0 +1,1 @@
+ALTER TABLE `tb_facilties` RENAME COLUMN `sfaff_id` TO `staff_id`;

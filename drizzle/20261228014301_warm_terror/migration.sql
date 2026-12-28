@@ -1,0 +1,2 @@
+ALTER TABLE `tb_bookings` MODIFY COLUMN `checkin_time` datetime;--> statement-breakpoint
+ALTER TABLE `tb_facilties` MODIFY COLUMN `status` enum('pending','checked_in','cancelled') DEFAULT 'pending' NOT NULL;
