@@ -16,7 +16,6 @@ import type {
   StaffBookingStatus,
   StaffCheckinDashboardDTO,
 } from "@/types/checkin";
-import { ROLE_HOME_PATHS } from "@/lib/auth/access";
 
 const GENERIC_CHECKIN_ERROR =
   "ไม่สามารถดำเนินการได้ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง";
@@ -43,15 +42,30 @@ function formatTimeHHMM(date: Date): string {
   return `${hours}:${minutes}`;
 }
 
+export async function hasAssignedFacilityForStaff(
+  staffUserId: string,
+): Promise<boolean> {
+  // ตรวจแบบเร็วว่าเจ้าหน้าที่คนนี้ได้รับมอบหมายให้ดูแลสนามกีฬาในระบบแล้วหรือยัง
+  const [facility] = await db
+    .select({ facility_id: tb_facilties.facility_id })
+    .from(tb_facilties)
+    .where(eq(tb_facilties.staff_id, staffUserId))
+    .limit(1);
+
+  return Boolean(facility);
+}
+
 // ดึงข้อมูลสนาม ที่ staff ดูแล
 
 export async function getStaffCheckinDashboard(
   staffUserId: string,
 ): Promise<ServiceResult<StaffCheckinDashboardDTO>> {
-  // ค้นหา สนามที่  staff ดูแล
+  // ค้นหาข้อมูลเจ้าหน้าที่ที่เข้าสู่ระบบ
   const [staff] = await db
     .select({
       user_id: tb_users.user_id,
+      full_name: tb_users.full_name,
+      username: tb_users.username,
       status: tb_users.status,
       role: tb_users.role,
     })
@@ -158,6 +172,11 @@ export async function getStaffCheckinDashboard(
   return {
     ok: true,
     data: {
+      staff: {
+        staffId: staff.user_id,
+        fullName: staff.full_name,
+        username: staff.username,
+      },
       facility: {
         facilityId: facility.facility_id,
         facilityCode: `FAC-${facility.facility_id}`,

@@ -6,6 +6,7 @@ import { DashboardSkeleton } from "@/app/components/dashboard/DashboardSkeleton"
 import { DashboardWorkspace } from "@/app/components/dashboard/DashboardWorkspace";
 import { getServerSession } from "@/lib/auth/session";
 import { getMockDashboardBundleByRole } from "@/lib/dashboard/mock-data";
+import { hasAssignedFacilityForStaff } from "@/services/checkin";
 import { getUserProfileById } from "@/services/user";
 
 export const metadata: Metadata = {
@@ -19,6 +20,13 @@ async function StaffDashboardLoader() {
   const session = await getServerSession();
   if (!session || (session.role !== "staff" && session.role !== "admin")) {
     redirect("/login");
+  }
+
+  if (session.role === "staff") {
+    const assigned = await hasAssignedFacilityForStaff(session.sub);
+    if (!assigned) {
+      redirect("/staff/unassigned");
+    }
   }
 
   let userFullName: string | undefined;

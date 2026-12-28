@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CalendarCheck2,
   CheckCircle2,
   Clock,
+  Hourglass,
+  RefreshCw,
   Search,
-  TimerOff,
   UserPlus,
   X,
 } from "lucide-react";
@@ -15,6 +17,7 @@ import {
 import { KpiMetricStrip } from "@/app/components/dashboard/kit/KpiMetricStrip";
 import { BookingDetailSheet } from "@/app/components/staff/checkin/BookingDetailSheet";
 import { StaffCheckinHeader } from "@/app/components/staff/checkin/StaffCheckinHeader";
+import { StaffCheckinSkeleton } from "@/app/components/staff/checkin/StaffCheckinSkeleton";
 import { StaffCheckinTable } from "@/app/components/staff/checkin/StaffCheckinTable";
 import { StaffCheckinVerificationBanner } from "@/app/components/staff/checkin/StaffCheckinVerificationBanner";
 import { WalkinRegistrationSheet } from "@/app/components/staff/checkin/WalkinRegistrationSheet";
@@ -32,11 +35,11 @@ import {
   SelectValue,
 } from "@/app/components/ui/select";
 import { StatusBadge } from "@/app/components/ui/StatusBadge";
+import { requestJson } from "@/lib/api-client";
 import {
   BOOKING_STATUS_META,
   computeSlotOccupancy,
   computeStaffCheckinKpis,
-  createOnsiteBookingItem,
   filterStaffBookings,
   formatBangkokDateLabel,
   formatCurrentThaiTimeInput,
@@ -48,27 +51,26 @@ import {
   STATUS_FILTER_OPTIONS,
   verifyBookingCodeForFacility,
 } from "@/lib/checkin/helpers";
-import {
-  INITIAL_STAFF_BOOKINGS,
-  STAFF_DEMO_PROFILES,
-} from "@/lib/checkin/mock-data";
 import { runWithViewTransition } from "@/lib/checkin/transitions";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import type { KpiStripItem } from "@/types/ui/dashboard-kit";
 import type {
   OnsiteRegistrationInput,
   StaffBookingFilterStatus,
   StaffBookingItem,
+  StaffBookingStatus,
+  StaffCheckinDashboardDTO,
   StaffCheckinVerificationResult,
+  UpdateBookingStatusResultDTO,
 } from "@/types/checkin";
+import type { KpiStripItem } from "@/types/ui/dashboard-kit";
 
 export interface StaffCheckinWorkspaceProps {
-  readonly initialStaffUsername?: string;
   readonly initialDateLabel?: string;
   readonly initialReferenceMinutes?: number;
-  readonly profileLoadWarning?: boolean;
 }
+
+type WorkspaceLoadState = "loading" | "ready" | "redirecting" | "error";
 
 function isStaffBookingFilterStatus(
   value: unknown
@@ -77,7 +79,6 @@ function isStaffBookingFilterStatus(
     value === "all" ||
     value === "pending" ||
     value === "checked_in" ||
-    value === "forfeited" ||
     value === "cancelled"
   );
 }
@@ -94,26 +95,18 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function StaffCheckinWorkspace({
-  initialStaffUsername,
   initialDateLabel,
   initialReferenceMinutes,
-  profileLoadWarning = false,
 }: StaffCheckinWorkspaceProps) {
-  // พื้นที่ทำงานหลักหน้าสนาม: คีย์ลัดด่วน, โฟกัสรอบปัจจุบัน, การ์ดมือถือ, ยืนยัน+Undo, และ View Transitions
-  const defaultStaffId = React.useMemo(() => {
-    const matched = initialStaffUsername
-      ? STAFF_DEMO_PROFILES.find(
-          (profile) => profile.username === initialStaffUsername
-        )
-      : undefined;
-    return matched?.staffId ?? STAFF_DEMO_PROFILES[0]?.staffId ?? "";
-  }, [initialStaffUsername]);
+  // พื้นที่ทำงานหลักหน้าสนาม: โหลดข้อมูลจริงจาก API และเปลี่ยนเส้นทางทันทีหากยังไม่มีสนามที่รับผิดชอบ
+  const router = useRouter();
 
-  const [selectedStaffId, setSelectedStaffId] =
-    React.useState<string>(defaultStaffId);
-  const [allBookings, setAllBookings] = React.useState<
-    readonly StaffBookingItem[]
-  >(INITIAL_STAFF_BOOKINGS);
+  const [loadState, setLoadState] =
+    React.useState<WorkspaceLoadState>("loading");
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [dashboard, setDashboard] =
+    React.useState<StaffCheckinDashboardDTO | null>(null);
+
   const [searchQuery, setSearchQuery] = React.useState<string>("");
   const [statusFilter, setStatusFilter] =
     React.useState<StaffBookingFilterStatus>("all");
@@ -126,8 +119,6 @@ export function StaffCheckinWorkspace({
   const [detailBookingId, setDetailBookingId] = React.useState<number | null>(
     null
   );
-  const [profileWarningDismissed, setProfileWarningDismissed] =
-    React.useState<boolean>(false);
   const [dateLabel, setDateLabel] = React.useState<string>(
     () => initialDateLabel ?? formatBangkokDateLabel()
   );
@@ -138,15 +129,56 @@ export function StaffCheckinWorkspace({
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const checkInButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
-  const currentProfile = React.useMemo(
-    () =>
-      STAFF_DEMO_PROFILES.find(
-        (profile) => profile.staffId === selectedStaffId
-      ) ?? STAFF_DEMO_PROFILES[0]!,
-    [selectedStaffId]
+  const applyDashboardResponse = React.useCallback(
+    (
+      res: Awaited<ReturnType<typeof requestJson<StaffCheckinDashboardDTO>>>
+    ) => {
+      if (!res.ok) {
+        if (res.status === 404) {
+          setLoadState("redirecting");
+          router.replace("/staff/unassigned");
+          return;
+        }
+        if (res.status === 401) {
+          setLoadState("redirecting");
+          router.replace("/login");
+          return;
+        }
+        setLoadError(res.message);
+        setLoadState("error");
+        return;
+      }
+
+      setDashboard(res.data);
+      setLoadState("ready");
+    },
+    [router]
   );
 
-  const currentFacility = currentProfile.facility;
+  const handleRetryLoad = React.useCallback(async () => {
+    setLoadState("loading");
+    setLoadError(null);
+    const res = await requestJson<StaffCheckinDashboardDTO>(
+      "/api/staff/checkin",
+      "GET"
+    );
+    applyDashboardResponse(res);
+  }, [applyDashboardResponse]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void requestJson<StaffCheckinDashboardDTO>(
+      "/api/staff/checkin",
+      "GET"
+    ).then((res) => {
+      if (!cancelled) {
+        applyDashboardResponse(res);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyDashboardResponse]);
 
   // อัปเดตเวลาอ้างอิงและวันที่เขตเวลาบางกอกทุก 60 วินาที
   React.useEffect(() => {
@@ -157,42 +189,44 @@ export function StaffCheckinWorkspace({
     return () => window.clearInterval(timerId);
   }, []);
 
-  const activeSlot = React.useMemo(
-    () => getCurrentActiveSlot(currentFacility.timeSlots, referenceMinutes),
-    [currentFacility.timeSlots, referenceMinutes]
+  const currentFacility = dashboard?.facility ?? null;
+  const facilityBookings = React.useMemo<readonly StaffBookingItem[]>(
+    () => dashboard?.bookings ?? [],
+    [dashboard]
   );
 
-  // คัดกรองเฉพาะข้อมูลของสนามที่เจ้าหน้าที่คนปัจจุบันดูแลอยู่เท่านั้น
-  const facilityBookings = React.useMemo(
+  const activeSlot = React.useMemo(
     () =>
-      allBookings.filter(
-        (item) => item.facilityId === currentFacility.facilityId
-      ),
-    [allBookings, currentFacility.facilityId]
+      currentFacility
+        ? getCurrentActiveSlot(currentFacility.timeSlots, referenceMinutes)
+        : null,
+    [currentFacility, referenceMinutes]
   );
 
   const activeSlotOccupancy = React.useMemo(
     () =>
-      activeSlot
+      activeSlot && currentFacility
         ? computeSlotOccupancy(
             facilityBookings,
             activeSlot.timeSlotId,
             currentFacility.maxPlayers
           )
         : null,
-    [activeSlot, facilityBookings, currentFacility.maxPlayers]
+    [activeSlot, currentFacility, facilityBookings]
   );
 
   const overduePendingCount = React.useMemo(
     () =>
-      facilityBookings.filter((item) =>
-        isBookingOverdue(
-          item,
-          currentFacility.checkinGraceMinutes,
-          referenceMinutes
-        )
-      ).length,
-    [facilityBookings, currentFacility.checkinGraceMinutes, referenceMinutes]
+      currentFacility
+        ? facilityBookings.filter((item) =>
+            isBookingOverdue(
+              item,
+              currentFacility.checkinGraceMinutes,
+              referenceMinutes
+            )
+          ).length
+        : 0,
+    [facilityBookings, currentFacility, referenceMinutes]
   );
 
   const kpiSummary = React.useMemo(
@@ -200,20 +234,18 @@ export function StaffCheckinWorkspace({
     [facilityBookings]
   );
 
-  const kpiItems = React.useMemo<readonly KpiStripItem[]>(
-    () => [
+  const kpiItems = React.useMemo<readonly KpiStripItem[]>(() => {
+    if (!currentFacility) return [];
+    return [
       {
         id: "checkin-kpi-total",
         label: "จองวันนี้ทั้งหมด",
         value: kpiSummary.totalBookings.toLocaleString("th-TH"),
         unit: "คิว",
         trend: "flat",
-        deltaLabel: `รอเช็กอิน ${kpiSummary.pendingCount} คิว`,
-        comparisonLabel:
-          overduePendingCount > 0
-            ? `เลยกำหนด ${overduePendingCount} คิว`
-            : currentFacility.facilityName,
-        tone: overduePendingCount > 0 ? "warning" : "brand",
+        deltaLabel: `ยกเลิก ${kpiSummary.cancelledCount} คิว`,
+        comparisonLabel: currentFacility.facilityName,
+        tone: "brand",
         icon: <CalendarCheck2 className="size-4" aria-hidden="true" />,
         tooltipText:
           "จำนวนคิวทั้งหมดวันนี้ภายในสนามที่ท่านดูแล (ไม่รวมรายการที่ยกเลิก)",
@@ -234,20 +266,25 @@ export function StaffCheckinWorkspace({
         tooltipText: "จำนวนผู้จองและผู้ลงทะเบียนหน้าสนามที่เข้าใช้งานแล้ววันนี้",
       },
       {
-        id: "checkin-kpi-forfeited",
-        label: "สละสิทธิ์/เกินเวลา",
-        value: kpiSummary.forfeitedCount.toLocaleString("th-TH"),
+        id: "checkin-kpi-pending",
+        label: "รอเช็กอิน",
+        value: kpiSummary.pendingCount.toLocaleString("th-TH"),
         unit: "คิว",
-        trend: kpiSummary.forfeitedCount > 0 ? "down" : "flat",
-        deltaLabel: `เกิน ${currentFacility.checkinGraceMinutes} นาที`,
-        comparisonLabel: "ไม่มาเช็กอินตามรอบเวลา",
-        tone: kpiSummary.forfeitedCount > 0 ? "warning" : "neutral",
-        icon: <TimerOff className="size-4" aria-hidden="true" />,
-        tooltipText: `ผู้จองที่ไม่มาเช็กอินภายใน ${currentFacility.checkinGraceMinutes} นาทีหลังเริ่มรอบเวลา`,
+        trend: overduePendingCount > 0 ? "down" : "flat",
+        deltaLabel:
+          overduePendingCount > 0
+            ? `เลยกำหนด ${overduePendingCount} คิว`
+            : `ภายใน ${currentFacility.checkinGraceMinutes} นาที`,
+        comparisonLabel:
+          overduePendingCount > 0
+            ? "เกินเวลาเช็กอินที่กำหนด"
+            : "รายการที่รอเข้าสนาม",
+        tone: overduePendingCount > 0 ? "warning" : "neutral",
+        icon: <Hourglass className="size-4" aria-hidden="true" />,
+        tooltipText: `จำนวนผู้จองที่ยังไม่ได้ยืนยันเช็กอิน (เกณฑ์เช็กอินภายใน ${currentFacility.checkinGraceMinutes} นาทีหลังเริ่มรอบเวลา)`,
       },
-    ],
-    [kpiSummary, overduePendingCount, currentFacility]
-  );
+    ];
+  }, [kpiSummary, overduePendingCount, currentFacility]);
 
   const filteredBookings = React.useMemo(() => {
     const filtered = filterStaffBookings(facilityBookings, {
@@ -300,12 +337,12 @@ export function StaffCheckinWorkspace({
   const slotFilterItems = React.useMemo(
     () => [
       { value: "all", label: "ทุกรอบเวลา" },
-      ...currentFacility.timeSlots.map((slot) => ({
+      ...(currentFacility?.timeSlots.map((slot) => ({
         value: String(slot.timeSlotId),
         label: slot.label,
-      })),
+      })) ?? []),
     ],
-    [currentFacility.timeSlots]
+    [currentFacility]
   );
 
   const statusFilterItems = React.useMemo(
@@ -326,9 +363,8 @@ export function StaffCheckinWorkspace({
     [detailBookingId, facilityBookings]
   );
 
-  // ผสานสถานะล่าสุดของรายการจองเข้ากับผลการตรวจรหัสโดยไม่ต้องใช้ useEffect
-  const verificationResult = React.useMemo<StaffCheckinVerificationResult | null>(
-    () => {
+  const verificationResult =
+    React.useMemo<StaffCheckinVerificationResult | null>(() => {
       if (!verificationState) return null;
       if (verificationState.kind !== "matched") return verificationState;
       const latest = facilityBookings.find(
@@ -341,12 +377,12 @@ export function StaffCheckinWorkspace({
             booking: latest,
           }
         : null;
-    },
-    [verificationState, facilityBookings]
-  );
+    }, [verificationState, facilityBookings]);
 
-  // คีย์ลัดหน้าเคาน์เตอร์: "/" โฟกัสช่องตรวจรหัส, "N" เปิดลงทะเบียนหน้าสนาม (ข้ามเมื่อมีเมนู/ป๊อปอัพเปิดอยู่)
+  // คีย์ลัดหน้าเคาน์เตอร์: "/" โฟกัสช่องตรวจรหัส, "N" เปิดลงทะเบียนหน้าสนาม
   React.useEffect(() => {
+    if (loadState !== "ready") return;
+
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (onsiteSheetOpen || detailBookingId !== null) return;
@@ -376,11 +412,13 @@ export function StaffCheckinWorkspace({
 
     window.addEventListener("keydown", handleGlobalKeyDown);
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
-  }, [onsiteSheetOpen, detailBookingId]);
+  }, [loadState, onsiteSheetOpen, detailBookingId]);
 
   const confirmMaintenanceIfNeeded = React.useCallback(
     async (actionLabel: string): Promise<boolean> => {
-      if (currentFacility.facilityStatus !== "maintenance") return true;
+      if (!currentFacility || currentFacility.facilityStatus !== "maintenance") {
+        return true;
+      }
       return notify.confirm({
         title: `${currentFacility.facilityName} กำลังปิดปรับปรุง`,
         description: `ยืนยันต้องการดำเนินการ "${actionLabel}" ระหว่างที่สนามปิดปรับปรุงหรือไม่?`,
@@ -389,43 +427,62 @@ export function StaffCheckinWorkspace({
         tone: "warning",
       });
     },
-    [currentFacility.facilityName, currentFacility.facilityStatus]
+    [currentFacility]
   );
 
-  const restoreBookingSnapshot = React.useCallback(
-    (snapshot: StaffBookingItem, message: string) => {
+  const patchBookingStatus = React.useCallback(
+    async (
+      booking: StaffBookingItem,
+      nextStatus: StaffBookingStatus
+    ): Promise<boolean> => {
+      const res = await requestJson<UpdateBookingStatusResultDTO>(
+        `/api/staff/checkin/${booking.bookingId}`,
+        "PATCH",
+        { status: nextStatus }
+      );
+
+      if (!res.ok) {
+        notify.error(res.message);
+        return false;
+      }
+
+      const nextCheckedInAt =
+        nextStatus === "checked_in"
+          ? `${formatCurrentThaiTimeInput()} น.`
+          : nextStatus === "pending"
+            ? null
+            : booking.checkedInAt;
+
       runWithViewTransition(() => {
-        setAllBookings((prev) =>
-          prev.map((item) =>
-            item.bookingId === snapshot.bookingId ? snapshot : item
-          )
+        setDashboard((prev) =>
+          prev
+            ? {
+                ...prev,
+                bookings: prev.bookings.map((item) =>
+                  item.bookingId === booking.bookingId
+                    ? {
+                        ...item,
+                        status: res.data.status,
+                        checkedInAt: nextCheckedInAt,
+                      }
+                    : item
+                ),
+              }
+            : prev
         );
       });
-      notify.info(message);
+
+      return true;
     },
     []
   );
 
-  const handleSelectStaffProfile = (nextStaffId: string) => {
-    // สลับโปรไฟล์เจ้าหน้าที่จำลองพร้อมรีเซ็ตตัวกรองและผลการค้นหาให้ตรงกับสนามใหม่
-    runWithViewTransition(() => {
-      setSelectedStaffId(nextStaffId);
-      setSearchQuery("");
-      setStatusFilter("all");
-      setTimeSlotFilter("all");
-      setVerificationState(null);
-      setDetailBookingId(null);
-      setOnsiteSheetOpen(false);
-    });
-  };
-
   const handleVerifyQuery = (rawQuery: string) => {
-    // ตรวจสอบรหัสการจองเมื่อกด Enter ในช่องค้นหา และแยกเคสข้ามสนามอย่างปลอดภัย
+    if (!currentFacility) return;
     const result = verifyBookingCodeForFacility(
       rawQuery,
       currentFacility.facilityId,
-      allBookings,
-      STAFF_DEMO_PROFILES
+      facilityBookings
     );
     runWithViewTransition(() => {
       setVerificationState(result);
@@ -438,7 +495,6 @@ export function StaffCheckinWorkspace({
   };
 
   const handleSelectSuggestion = (suggestion: GuidedSearchSuggestion) => {
-    // เลือกรายการแนะนำจาก GuidedSearchInput แล้วแสดงผลตรวจรหัสพร้อมปุ่มเช็กอินทันที
     const chosen = facilityBookings.find(
       (item) => String(item.bookingId) === suggestion.id
     );
@@ -459,81 +515,30 @@ export function StaffCheckinWorkspace({
   };
 
   const handleCheckIn = async (booking: StaffBookingItem) => {
-    // ยืนยันเช็กอินเข้าใช้สนามพร้อมปุ่ม Undo ย้อนกลับได้ทันที
     const allowed = await confirmMaintenanceIfNeeded("เช็กอิน");
     if (!allowed) return;
 
-    const previousSnapshot = booking;
-    const checkedInTime = `${formatCurrentThaiTimeInput()} น.`;
-    runWithViewTransition(() => {
-      setAllBookings((prev) =>
-        prev.map((item) =>
-          item.bookingId === booking.bookingId
-            ? {
-                ...item,
-                status: "checked_in",
-                checkedInAt: checkedInTime,
-              }
-            : item
-        )
-      );
-    });
+    const ok = await patchBookingStatus(booking, "checked_in");
+    if (!ok) return;
 
     notify.success(`เช็กอินรหัส ${booking.bookingCode} เรียบร้อยแล้ว`, {
       description: `${booking.bookerName} · รอบ ${booking.slotLabel}`,
       action: {
         label: "ย้อนกลับ",
-        onClick: () =>
-          restoreBookingSnapshot(
-            previousSnapshot,
-            `ย้อนสถานะรหัส ${booking.bookingCode} กลับเป็นรอเช็กอินแล้ว`
-          ),
-      },
-    });
-  };
-
-  const handleMarkForfeited = async (booking: StaffBookingItem) => {
-    // ถามยืนยันก่อนบันทึกเป็นสละสิทธิ์/เกินเวลา พร้อมปุ่มย้อนกลับใน toast
-    const confirmed = await notify.confirm({
-      title: `บันทึกรหัส ${booking.bookingCode} เป็นสละสิทธิ์/เกินเวลา?`,
-      description: `${booking.bookerName} (รอบ ${booking.slotLabel}) — หากผู้จองมาถึงภายหลังยังสามารถกดคืนสถานะในหน้ารายละเอียดได้`,
-      confirmText: "ยืนยันสละสิทธิ์/เกินเวลา",
-      cancelText: "กลับไปตรวจสอบ",
-      tone: "warning",
-    });
-    if (!confirmed) return;
-
-    const previousSnapshot = booking;
-    runWithViewTransition(() => {
-      setAllBookings((prev) =>
-        prev.map((item) =>
-          item.bookingId === booking.bookingId
-            ? {
-                ...item,
-                status: "forfeited",
-                note:
-                  item.note ??
-                  `ไม่มาเช็กอินภายใน ${currentFacility.checkinGraceMinutes} นาทีหลังเริ่มรอบเวลา`,
-              }
-            : item
-        )
-      );
-    });
-
-    notify.warning(`บันทึกรหัส ${booking.bookingCode} เป็นสละสิทธิ์/เกินเวลาแล้ว`, {
-      action: {
-        label: "ย้อนกลับ",
-        onClick: () =>
-          restoreBookingSnapshot(
-            previousSnapshot,
-            `ย้อนสถานะรหัส ${booking.bookingCode} กลับเป็นรอเช็กอินแล้ว`
-          ),
+        onClick: () => {
+          void patchBookingStatus(booking, booking.status).then((reverted) => {
+            if (reverted) {
+              notify.info(
+                `ย้อนสถานะรหัส ${booking.bookingCode} กลับเป็นรอเช็กอินแล้ว`
+              );
+            }
+          });
+        },
       },
     });
   };
 
   const handleCancelBooking = async (booking: StaffBookingItem) => {
-    // ถามยืนยันก่อนยกเลิกรายการจอง พร้อมปุ่มย้อนกลับใน toast
     const confirmed = await notify.confirm({
       title: `ยกเลิกรายการ ${booking.bookingCode}?`,
       description: `${booking.bookerName} · รอบ ${booking.slotLabel} จะถูกเปลี่ยนสถานะเป็นยกเลิก`,
@@ -543,34 +548,26 @@ export function StaffCheckinWorkspace({
     });
     if (!confirmed) return;
 
-    const previousSnapshot = booking;
-    runWithViewTransition(() => {
-      setAllBookings((prev) =>
-        prev.map((item) =>
-          item.bookingId === booking.bookingId
-            ? {
-                ...item,
-                status: "cancelled",
-              }
-            : item
-        )
-      );
-    });
+    const ok = await patchBookingStatus(booking, "cancelled");
+    if (!ok) return;
 
     notify.info(`ยกเลิกรายการ ${booking.bookingCode} แล้ว`, {
       action: {
         label: "ย้อนกลับ",
-        onClick: () =>
-          restoreBookingSnapshot(
-            previousSnapshot,
-            `คืนสถานะรหัส ${booking.bookingCode} กลับเป็นรอเช็กอินแล้ว`
-          ),
+        onClick: () => {
+          void patchBookingStatus(booking, booking.status).then((reverted) => {
+            if (reverted) {
+              notify.info(
+                `คืนสถานะรหัส ${booking.bookingCode} กลับเป็นรอเช็กอินแล้ว`
+              );
+            }
+          });
+        },
       },
     });
   };
 
   const handleReopenBooking = async (booking: StaffBookingItem) => {
-    // คืนสถานะรายการที่สละสิทธิ์หรือยกเลิกกลับเป็นรอเช็กอินกรณีผู้จองมาถึงหรือกดพลาด
     const confirmed = await notify.confirm({
       title: `คืนสถานะรหัส ${booking.bookingCode} เป็นรอเช็กอิน?`,
       description: `รายการของ ${booking.bookerName} (รอบ ${booking.slotLabel}) จะกลับมาอยู่ในคิวรอเช็กอินอีกครั้ง`,
@@ -580,85 +577,20 @@ export function StaffCheckinWorkspace({
     });
     if (!confirmed) return;
 
-    const previousSnapshot = booking;
-    runWithViewTransition(() => {
-      setAllBookings((prev) =>
-        prev.map((item) =>
-          item.bookingId === booking.bookingId
-            ? {
-                ...item,
-                status: "pending",
-              }
-            : item
-        )
-      );
-    });
+    const ok = await patchBookingStatus(booking, "pending");
+    if (!ok) return;
 
     notify.success(`คืนสถานะรหัส ${booking.bookingCode} เป็นรอเช็กอินแล้ว`, {
       action: {
         label: "ย้อนกลับ",
-        onClick: () =>
-          restoreBookingSnapshot(
-            previousSnapshot,
-            `กลับสู่สถานะเดิมของรหัส ${booking.bookingCode} แล้ว`
-          ),
-      },
-    });
-  };
-
-  const handleBatchMarkOverdue = async () => {
-    // บันทึกคิวที่รอเช็กอินเกินเวลาที่กำหนดทั้งหมดในสนามปัจจุบันเป็นสละสิทธิ์/เกินเวลาในครั้งเดียว
-    const overdueItems = facilityBookings.filter((item) =>
-      isBookingOverdue(
-        item,
-        currentFacility.checkinGraceMinutes,
-        referenceMinutes
-      )
-    );
-    if (overdueItems.length === 0) return;
-
-    const confirmed = await notify.confirm({
-      title: `บันทึกเกินเวลาทั้งหมด ${overdueItems.length} รายการ?`,
-      description: `รายการที่รอเช็กอินเกิน ${currentFacility.checkinGraceMinutes} นาทีของ ${currentFacility.facilityName} จะถูกเปลี่ยนสถานะเป็นสละสิทธิ์/เกินเวลา`,
-      confirmText: `บันทึกเกินเวลา (${overdueItems.length})`,
-      cancelText: "ยกเลิก",
-      tone: "warning",
-    });
-    if (!confirmed) return;
-
-    const snapshotMap = new Map<number, StaffBookingItem>(
-      overdueItems.map((item) => [item.bookingId, item])
-    );
-
-    runWithViewTransition(() => {
-      setAllBookings((prev) =>
-        prev.map((item) =>
-          snapshotMap.has(item.bookingId)
-            ? {
-                ...item,
-                status: "forfeited",
-                note:
-                  item.note ??
-                  `ไม่มาเช็กอินภายใน ${currentFacility.checkinGraceMinutes} นาทีหลังเริ่มรอบเวลา`,
-              }
-            : item
-        )
-      );
-    });
-
-    notify.warning(`บันทึกเกินเวลาแล้ว ${overdueItems.length} รายการ`, {
-      description: currentFacility.facilityName,
-      action: {
-        label: "ย้อนกลับทั้งหมด",
         onClick: () => {
-          runWithViewTransition(() => {
-            setAllBookings((prev) =>
-              prev.map((item) => snapshotMap.get(item.bookingId) ?? item)
-            );
+          void patchBookingStatus(booking, booking.status).then((reverted) => {
+            if (reverted) {
+              notify.info(
+                `กลับสู่สถานะเดิมของรหัส ${booking.bookingCode} แล้ว`
+              );
+            }
           });
-          notify.info(
-            `คืนสถานะรอเช็กอินทั้ง ${overdueItems.length} รายการแล้ว`
-          );
         },
       },
     });
@@ -670,37 +602,40 @@ export function StaffCheckinWorkspace({
     setOnsiteSheetOpen(true);
   };
 
-  const handleSubmitOnsiteRegistration = (input: OnsiteRegistrationInput) => {
-    // บันทึกผู้ลงทะเบียนหน้าสนามใหม่เข้าสู่รายการของสนามปัจจุบัน และปรับตัวกรองให้เห็นรายการใหม่ทันที
-    const targetSlot = currentFacility.timeSlots.find(
-      (slot) => slot.timeSlotId === input.timeSlotId
+  const handleSubmitOnsiteRegistration = async (
+    input: OnsiteRegistrationInput
+  ) => {
+    if (!currentFacility) return;
+
+    const res = await requestJson<StaffBookingItem>(
+      "/api/staff/checkin/onsite",
+      "POST",
+      input
     );
-    if (!targetSlot) return;
 
-    const newItem = createOnsiteBookingItem({
-      facilityId: currentFacility.facilityId,
-      facilityCode: currentFacility.facilityCode,
-      slot: targetSlot,
-      input,
-      existingBookings: allBookings,
-    });
+    if (!res.ok) {
+      notify.error(res.message);
+      return;
+    }
 
+    const newItem = res.data;
     const statusAdjusted =
-      statusFilter === "pending" ||
-      statusFilter === "forfeited" ||
-      statusFilter === "cancelled";
+      statusFilter === "pending" || statusFilter === "cancelled";
     const slotAdjusted =
-      timeSlotFilter !== "all" && timeSlotFilter !== targetSlot.timeSlotId;
+      timeSlotFilter !== "all" && timeSlotFilter !== newItem.timeSlotId;
 
     runWithViewTransition(() => {
-      setAllBookings((prev) => [newItem, ...prev]);
+      setDashboard((prev) =>
+        prev
+          ? {
+              ...prev,
+              bookings: [newItem, ...prev.bookings],
+            }
+          : prev
+      );
       setOnsiteSheetOpen(false);
-      if (statusAdjusted) {
-        setStatusFilter("all");
-      }
-      if (slotAdjusted) {
-        setTimeSlotFilter(targetSlot.timeSlotId);
-      }
+      if (statusAdjusted) setStatusFilter("all");
+      if (slotAdjusted) setTimeSlotFilter(newItem.timeSlotId);
       setVerificationState({
         kind: "matched",
         query: newItem.bookingCode,
@@ -708,30 +643,12 @@ export function StaffCheckinWorkspace({
       });
     });
 
-    const filterNotes: string[] = [];
-    if (statusAdjusted) filterNotes.push("เปลี่ยนตัวกรองสถานะเป็นทั้งหมด");
-    if (slotAdjusted) filterNotes.push(`เปลี่ยนรอบเวลาเป็น ${targetSlot.label}`);
-
     notify.success(`ลงทะเบียนหน้าสนามสำเร็จ (${newItem.bookingCode})`, {
-      description:
-        filterNotes.length > 0
-          ? `${newItem.bookerName} · รอบ ${targetSlot.label} (${filterNotes.join(" และ ")})`
-          : `${newItem.bookerName} · รอบ ${targetSlot.label}`,
-      action: {
-        label: "ย้อนกลับ",
-        onClick: () => {
-          setAllBookings((prev) =>
-            prev.filter((item) => item.bookingId !== newItem.bookingId)
-          );
-          setVerificationState(null);
-          notify.info(`ยกเลิกรายการลงทะเบียน ${newItem.bookingCode} แล้ว`);
-        },
-      },
+      description: `${newItem.bookerName} · รอบ ${newItem.slotLabel}`,
     });
   };
 
   const handleResetFilters = () => {
-    // ล้างคำค้นหาและตัวกรองทั้งหมดของสนามปัจจุบัน
     runWithViewTransition(() => {
       setSearchQuery("");
       setStatusFilter("all");
@@ -739,6 +656,46 @@ export function StaffCheckinWorkspace({
       setVerificationState(null);
     });
   };
+
+  if (loadState === "loading") {
+    return <StaffCheckinSkeleton />;
+  }
+
+  if (loadState === "redirecting") {
+    return null;
+  }
+
+  if (loadState === "error" || !dashboard || !currentFacility) {
+    return (
+      <main
+        id="dashboard-main"
+        tabIndex={-1}
+        className="flex min-h-[calc(100dvh-2rem)] w-full flex-col justify-center bg-white px-5 py-12 focus:outline-none sm:px-10"
+      >
+        <div className="mx-auto w-full max-w-lg space-y-4">
+          <div className="flex size-12 items-center justify-center rounded-xl bg-red-50 text-destructive">
+            <AlertCircle className="size-6" aria-hidden="true" />
+          </div>
+          <h1 className="font-primary text-xl font-bold text-slate-950 sm:text-2xl">
+            ไม่สามารถโหลดข้อมูลเช็กอินได้
+          </h1>
+          <p className="font-secondary text-sm leading-relaxed text-slate-600">
+            {loadError ?? "เกิดข้อผิดพลาดในการเชื่อมต่อระบบ กรุณาลองใหม่อีกครั้ง"}
+          </p>
+          <Button
+            type="button"
+            variant="brand"
+            size="lg"
+            onClick={() => void handleRetryLoad()}
+            className="min-h-11 px-5 font-semibold"
+          >
+            <RefreshCw className="size-4" aria-hidden="true" />
+            <span>ลองใหม่อีกครั้ง</span>
+          </Button>
+        </div>
+      </main>
+    );
+  }
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
@@ -759,13 +716,12 @@ export function StaffCheckinWorkspace({
       tabIndex={-1}
       className="flex min-h-full flex-col bg-white pb-20 focus:outline-none md:pb-0"
     >
-      {/* Grounded Header & 3-KPI Band (รูปแบบเดียวกับหน้าจัดการสนาม) */}
+      {/* Grounded Header & 3-KPI Band */}
       <div className="border-b border-slate-200/80 bg-slate-50/70">
         <StaffCheckinHeader
-          currentProfile={currentProfile}
-          allProfiles={STAFF_DEMO_PROFILES}
+          staff={dashboard.staff}
+          facility={currentFacility}
           dateLabel={dateLabel}
-          onSelectStaffProfile={handleSelectStaffProfile}
           onOpenOnsiteRegistration={handleOpenOnsiteRegistration}
         />
 
@@ -781,43 +737,6 @@ export function StaffCheckinWorkspace({
 
       {/* Main Content: Active Slot Bar + Unified Search/Filter Toolbar + Table */}
       <div className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 py-4 focus:outline-none sm:px-8 sm:py-6 lg:px-10">
-        {profileLoadWarning && !profileWarningDismissed ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-gold-300 bg-gold-50 px-3.5 py-2.5 text-xs text-gold-900"
-          >
-            <div className="flex items-center gap-2">
-              <AlertCircle
-                className="size-4 shrink-0 text-gold-700"
-                aria-hidden="true"
-              />
-              <span className="font-secondary">
-                ไม่สามารถดึงข้อมูลโปรไฟล์เจ้าหน้าที่ได้ ระบบจึงแสดงข้อมูลสนามเริ่มต้นชั่วคราว
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => window.location.reload()}
-                className="h-7 border-gold-300 bg-white px-2.5 text-xs font-medium text-gold-900 hover:bg-gold-100"
-              >
-                โหลดข้อมูลใหม่
-              </Button>
-              <button
-                type="button"
-                onClick={() => setProfileWarningDismissed(true)}
-                aria-label="ปิดการแจ้งเตือน"
-                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-gold-800 transition-colors hover:bg-gold-200/60 hover:text-gold-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Active Slot Quick Focus Bar (1-click focus + Live Capacity + Batch Overdue Cleanup) */}
         {activeSlot && activeSlotOccupancy ? (
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -884,21 +803,6 @@ export function StaffCheckinWorkspace({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {overduePendingCount > 0 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleBatchMarkOverdue}
-                  className="min-h-8 border-gold-300 bg-gold-50 px-2.5 text-xs font-medium text-gold-900 hover:bg-gold-100"
-                >
-                  <TimerOff className="size-3.5 text-gold-700" aria-hidden="true" />
-                  <span className="tabular-nums">
-                    บันทึกเกินเวลา ({overduePendingCount})
-                  </span>
-                </Button>
-              ) : null}
-
               <Badge variant="warning" className="gap-1.5 px-2.5 py-1">
                 <Clock className="size-3.5" aria-hidden="true" />
                 <span className="tabular-nums">
@@ -1035,7 +939,7 @@ export function StaffCheckinWorkspace({
           </span>
         </div>
 
-        {/* Inline Verification Result (แสดงเมื่อกดเลือกจาก GuidedSearch หรือกด Enter) */}
+        {/* Inline Verification Result */}
         {verificationResult ? (
           <StaffCheckinVerificationBanner
             result={verificationResult}
@@ -1063,7 +967,7 @@ export function StaffCheckinWorkspace({
         />
       </div>
 
-      {/* Sticky Mobile Bottom Thumb Bar (390px: เข้าถึงปุ่มค้นหารหัสและลงทะเบียนหน้าสนามด้วยมือเดียว) */}
+      {/* Sticky Mobile Bottom Thumb Bar */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 py-2.5 md:hidden">
         <div className="grid grid-cols-2 gap-2.5">
           <Button
@@ -1102,7 +1006,7 @@ export function StaffCheckinWorkspace({
         facilityBookings={facilityBookings}
         activeSlotId={activeSlot?.timeSlotId ?? null}
         onClose={() => setOnsiteSheetOpen(false)}
-        onSubmit={handleSubmitOnsiteRegistration}
+        onSubmit={(input) => void handleSubmitOnsiteRegistration(input)}
       />
 
       {/* แผงรายละเอียดการจอง */}
@@ -1112,7 +1016,6 @@ export function StaffCheckinWorkspace({
         referenceMinutes={referenceMinutes}
         onClose={() => setDetailBookingId(null)}
         onCheckIn={handleCheckIn}
-        onMarkForfeited={handleMarkForfeited}
         onCancelBooking={handleCancelBooking}
         onReopenBooking={handleReopenBooking}
       />

@@ -8,7 +8,6 @@ import {
   FileText,
   Phone,
   RotateCcw,
-  TimerOff,
   User,
   Users,
 } from "lucide-react";
@@ -31,7 +30,6 @@ export interface BookingDetailSheetProps {
   readonly referenceMinutes: number;
   readonly onClose: () => void;
   readonly onCheckIn: (booking: StaffBookingItem) => void;
-  readonly onMarkForfeited: (booking: StaffBookingItem) => void;
   readonly onCancelBooking: (booking: StaffBookingItem) => void;
   readonly onReopenBooking: (booking: StaffBookingItem) => void;
 }
@@ -42,7 +40,6 @@ export function BookingDetailSheet({
   referenceMinutes,
   onClose,
   onCheckIn,
-  onMarkForfeited,
   onCancelBooking,
   onReopenBooking,
 }: BookingDetailSheetProps) {
@@ -68,35 +65,21 @@ export function BookingDetailSheet({
           </Button>
 
           <p className="font-secondary text-xs text-slate-600">
-            เลือก &ldquo;สละสิทธิ์/เกินเวลา&rdquo; เมื่อเลยเวลา 15 นาที หรือ
-            &ldquo;ยกเลิกรายการ&rdquo; เมื่อผู้จองแจ้งยกเลิก (ระบบจะถามยืนยันก่อนบันทึก)
+            เลือก &ldquo;ยกเลิกรายการ&rdquo; เมื่อผู้จองแจ้งยกเลิกคิว (ระบบจะถามยืนยันก่อนบันทึก)
           </p>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="default"
-              onClick={() => onMarkForfeited(booking)}
-              className="min-h-11 border-gold-300 bg-gold-50 font-medium text-gold-900 hover:bg-gold-100 sm:min-h-10"
-            >
-              <TimerOff className="size-4" aria-hidden="true" />
-              <span>สละสิทธิ์/เกินเวลา</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="default"
-              onClick={() => onCancelBooking(booking)}
-              className="min-h-11 border-red-200 text-destructive hover:bg-red-50 sm:min-h-10"
-            >
-              <Ban className="size-4" aria-hidden="true" />
-              <span>ยกเลิกรายการ</span>
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="default"
+            onClick={() => onCancelBooking(booking)}
+            className="min-h-11 w-full border-red-200 text-destructive hover:bg-red-50 sm:min-h-10"
+          >
+            <Ban className="size-4" aria-hidden="true" />
+            <span>ยกเลิกรายการ</span>
+          </Button>
         </div>
-      ) : booking.status === "forfeited" || booking.status === "cancelled" ? (
+      ) : booking.status === "cancelled" ? (
         <div className="flex flex-col gap-2">
           <Button
             type="button"
@@ -178,7 +161,7 @@ export function BookingDetailSheet({
               <p className="font-secondary text-xs leading-relaxed">
                 เลยกำหนดเช็กอิน {facility.checkinGraceMinutes} นาทีของรอบ{" "}
                 <strong className="tabular-nums">{booking.slotLabel}</strong>{" "}
-                แล้ว สามารถบันทึกเป็น <strong>สละสิทธิ์/เกินเวลา</strong> หรือยืนยันเช็กอินหากผู้จองมาถึงแล้ว
+                แล้ว สามารถยกเลิกรายการหรือยืนยันเช็กอินหากผู้จองมาถึงแล้ว
               </p>
             </div>
           ) : null}

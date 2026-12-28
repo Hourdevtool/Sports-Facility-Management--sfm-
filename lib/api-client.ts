@@ -1,6 +1,6 @@
 export type ApiEnvelope<T> =
   | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly message: string };
+  | { readonly ok: false; readonly message: string; readonly status?: number };
 
 const GENERIC_REQUEST_ERROR =
   "เกิดข้อผิดพลาดในการดำเนินการ กรุณาลองใหม่อีกครั้ง";
@@ -24,6 +24,7 @@ export async function requestJson<T>(
     if (!res.ok || !payload.ok) {
       return {
         ok: false,
+        status: res.status,
         message: payload.ok ? GENERIC_REQUEST_ERROR : payload.message,
       };
     }

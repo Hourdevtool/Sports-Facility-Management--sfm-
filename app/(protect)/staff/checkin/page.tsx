@@ -9,7 +9,6 @@ import {
   formatBangkokDateLabel,
   getBangkokMinutes,
 } from "@/lib/checkin/helpers";
-import { getUserProfileById } from "@/services/user";
 
 export const metadata: Metadata = {
   title: "ตรวจสอบการจองและเช็กอินสนาม | SFM",
@@ -18,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 async function StaffCheckinLoader() {
-  // ตรวจสอบสิทธิ์เจ้าหน้าที่ดูแลสนามหรือผู้ดูแลระบบก่อนแสดงพื้นที่ตรวจสอบการจอง
+  // ตรวจสอบสิทธิ์เจ้าหน้าที่ดูแลสนามก่อนเปิดพื้นที่ตรวจสอบการจอง
   const session = await getServerSession();
   if (!session || (session.role !== "staff" && session.role !== "admin")) {
     redirect("/login");
@@ -27,26 +26,10 @@ async function StaffCheckinLoader() {
   const initialDateLabel = formatBangkokDateLabel();
   const initialReferenceMinutes = getBangkokMinutes();
 
-  let username: string | undefined;
-  let profileLoadWarning = false;
-  try {
-    const profileRes = await getUserProfileById(session.sub);
-    if (profileRes.ok) {
-      username = profileRes.data.user.username;
-    } else {
-      profileLoadWarning = true;
-    }
-  } catch (error: unknown) {
-    console.error("[staff/checkin] load_profile_failed", error);
-    profileLoadWarning = true;
-  }
-
   return (
     <StaffCheckinWorkspace
-      initialStaffUsername={username}
       initialDateLabel={initialDateLabel}
       initialReferenceMinutes={initialReferenceMinutes}
-      profileLoadWarning={profileLoadWarning}
     />
   );
 }

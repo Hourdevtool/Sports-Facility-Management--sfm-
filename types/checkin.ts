@@ -31,12 +31,10 @@ export interface StaffAssignedFacility {
   readonly timeSlots: readonly FacilityTimeSlotOption[];
 }
 
-export interface StaffDemoProfile {
+export interface StaffOperatorInfo {
   readonly staffId: string;
   readonly fullName: string;
   readonly username: string;
-  readonly phoneNumber: string;
-  readonly facility: StaffAssignedFacility;
 }
 
 export interface StaffBookingItem {
@@ -114,16 +112,21 @@ export interface StaffCheckinKpiSummary {
   readonly checkedInCount: number;
   readonly checkedInPercent: number;
   readonly onsiteCount: number;
-  readonly forfeitedCount: number;
+  readonly cancelledCount: number;
   readonly pendingCount: number;
 }
 
-
 export interface StaffCheckinDashboardDTO {
+  readonly staff: StaffOperatorInfo;
   readonly facility: StaffAssignedFacility;
   readonly bookings: readonly StaffBookingItem[];
 }
 
 export interface UpdateBookingStatusInput {
+  readonly status: StaffBookingStatus;
+}
+
+export interface UpdateBookingStatusResultDTO {
+  readonly bookingId: number;
   readonly status: StaffBookingStatus;
 }

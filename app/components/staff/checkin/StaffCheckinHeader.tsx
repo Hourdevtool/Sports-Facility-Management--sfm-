@@ -13,33 +13,31 @@ import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/Button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu";
 import { StatusBadge } from "@/app/components/ui/StatusBadge";
-import type { StaffDemoProfile } from "@/types/checkin";
+import type {
+  StaffAssignedFacility,
+  StaffOperatorInfo,
+} from "@/types/checkin";
 
 export interface StaffCheckinHeaderProps {
-  readonly currentProfile: StaffDemoProfile;
-  readonly allProfiles: readonly StaffDemoProfile[];
+  readonly staff: StaffOperatorInfo;
+  readonly facility: StaffAssignedFacility;
   readonly dateLabel: string;
-  readonly onSelectStaffProfile: (staffId: string) => void;
   readonly onOpenOnsiteRegistration: () => void;
 }
 
 export function StaffCheckinHeader({
-  currentProfile,
-  allProfiles,
+  staff,
+  facility,
   dateLabel,
-  onSelectStaffProfile,
   onOpenOnsiteRegistration,
 }: StaffCheckinHeaderProps) {
-  // ส่วนหัวหน้าตรวจสอบการจองแบบกะทัดรัด แสดงสนาม 1:1 ข้อมูลสรุปบรรทัดเดียว และเมนูคู่มือ/สลับสนามทดสอบ
-  const { facility } = currentProfile;
-
+  // ส่วนหัวหน้าตรวจสอบการจองแบบกะทัดรัด แสดงสนามที่เจ้าหน้าที่รับผิดชอบและเมนูคู่มือหน้าเคาน์เตอร์
   return (
     <header className="mx-auto w-full max-w-[1440px] px-4 py-4 sm:px-8 sm:py-5 lg:px-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -69,7 +67,7 @@ export function StaffCheckinHeader({
             <span>
               ผู้ดูแล:{" "}
               <strong className="font-medium text-slate-900">
-                {currentProfile.fullName}
+                {staff.fullName}
               </strong>
             </span>
             <span aria-hidden="true"> · </span>
@@ -83,7 +81,7 @@ export function StaffCheckinHeader({
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-slate-200 bg-white px-3 font-primary text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 sm:text-sm">
               <HelpCircle className="size-4 text-slate-600" aria-hidden="true" />
-              <span>คู่มือและตัวเลือก</span>
+              <span>คู่มือและคีย์ลัด</span>
               <ChevronDown className="size-3.5 text-slate-500" aria-hidden="true" />
             </DropdownMenuTrigger>
 
@@ -130,41 +128,11 @@ export function StaffCheckinHeader({
                 <p>
                   •{" "}
                   <strong className="font-semibold text-slate-900">
-                    สละสิทธิ์/เกินเวลา
-                  </strong>
-                  : ไม่มาแสดงตัวตามเวลา (คืนสถานะภายหลังได้)
-                </p>
-                <p>
-                  •{" "}
-                  <strong className="font-semibold text-slate-900">
                     ยกเลิกรายการ
                   </strong>
-                  : ผู้จองแจ้งขอยกเลิกคิวล่วงหน้า
+                  : ผู้จองแจ้งขอยกเลิกคิวล่วงหน้า (คืนสถานะภายหลังได้)
                 </p>
               </div>
-
-              {process.env.NODE_ENV === "development" ? (
-                <>
-                  <DropdownMenuSeparator />
-
-                  <DropdownMenuLabel className="text-slate-700">
-                    สลับดูข้อมูลสนามอื่น (ทดสอบ Frontend)
-                  </DropdownMenuLabel>
-                  {allProfiles.map((profile) => (
-                    <DropdownMenuCheckboxItem
-                      key={profile.staffId}
-                      checked={profile.staffId === currentProfile.staffId}
-                      onCheckedChange={() =>
-                        onSelectStaffProfile(profile.staffId)
-                      }
-                    >
-                      <span className="truncate">
-                        {profile.fullName} · {profile.facility.facilityName}
-                      </span>
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </>
-              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
 

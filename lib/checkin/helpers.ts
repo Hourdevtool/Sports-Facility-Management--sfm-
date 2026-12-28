@@ -2,7 +2,6 @@ import type {
   BookingSourceType,
   BookingUsageType,
   FacilityTimeSlotOption,
-  OnsiteRegistrationInput,
   SlotCapacitySummary,
   StaffBookingFilterStatus,
   StaffBookingItem,
@@ -10,7 +9,6 @@ import type {
   StaffBookingStatusMeta,
   StaffCheckinKpiSummary,
   StaffCheckinVerificationResult,
-  StaffDemoProfile,
 } from "@/types/checkin";
 
 export const BOOKING_STATUS_META: Readonly<
@@ -23,10 +21,6 @@ export const BOOKING_STATUS_META: Readonly<
   checked_in: {
     label: "เช็กอินแล้ว",
     badgeVariant: "active",
-  },
-  forfeited: {
-    label: "สละสิทธิ์/เกินเวลา",
-    badgeVariant: "suspended",
   },
   cancelled: {
     label: "ยกเลิก",
@@ -52,7 +46,6 @@ export const STATUS_FILTER_OPTIONS: readonly {
   { value: "all", label: "ทุกสถานะ" },
   { value: "pending", label: "รอเช็กอิน" },
   { value: "checked_in", label: "เช็กอินแล้ว" },
-  { value: "forfeited", label: "สละสิทธิ์/เกินเวลา" },
   { value: "cancelled", label: "ยกเลิก" },
 ];
 
@@ -160,8 +153,7 @@ export function sortBookingsForCounter(
   const statusWeight: Readonly<Record<StaffBookingStatus, number>> = {
     pending: 0,
     checked_in: 1,
-    forfeited: 2,
-    cancelled: 3,
+    cancelled: 2,
   };
 
   return [...bookings].sort((a, b) => {
@@ -256,8 +248,8 @@ export function computeStaffCheckinKpis(
   const checkedInPercent =
     totalBookings > 0 ? Math.round((checkedInCount / totalBookings) * 100) : 0;
 
-  const forfeitedCount = activeQueueBookings.filter(
-    (item) => item.status === "forfeited"
+  const cancelledCount = bookings.filter(
+    (item) => item.status === "cancelled"
   ).length;
 
   const pendingCount = activeQueueBookings.filter(
@@ -269,7 +261,7 @@ export function computeStaffCheckinKpis(
     checkedInCount,
     checkedInPercent,
     onsiteCount,
-    forfeitedCount,
+    cancelledCount,
     pendingCount,
   };
 }
@@ -317,16 +309,15 @@ export function filterStaffBookings(
 export function verifyBookingCodeForFacility(
   rawQuery: string,
   currentFacilityId: number,
-  allBookings: readonly StaffBookingItem[],
-  allProfiles: readonly StaffDemoProfile[]
+  facilityBookings: readonly StaffBookingItem[]
 ): StaffCheckinVerificationResult | null {
-  // ตรวจสอบรหัสการจองโดยจำกัดสิทธิ์เฉพาะสนามที่เจ้าหน้าที่ดูแลอยู่เท่านั้น
+  // ตรวจสอบรหัสการจองภายในสนามที่เจ้าหน้าที่ดูแลอยู่
   const trimmed = rawQuery.trim();
   if (!trimmed) return null;
 
   const normalized = trimmed.toUpperCase();
 
-  const sameFacilityExact = allBookings.find(
+  const sameFacilityExact = facilityBookings.find(
     (item) =>
       item.facilityId === currentFacilityId &&
       item.bookingCode.toUpperCase() === normalized
@@ -339,7 +330,7 @@ export function verifyBookingCodeForFacility(
     };
   }
 
-  const sameFacilityFallback = allBookings.find(
+  const sameFacilityFallback = facilityBookings.find(
     (item) =>
       item.facilityId === currentFacilityId &&
       (item.bookingCode.toUpperCase().includes(normalized) ||
@@ -354,86 +345,8 @@ export function verifyBookingCodeForFacility(
     };
   }
 
-  const otherFacilityMatch = allBookings.find(
-    (item) =>
-      item.facilityId !== currentFacilityId &&
-      item.bookingCode.trim().toUpperCase() === normalized
-  );
-  if (otherFacilityMatch) {
-    const ownerProfile = allProfiles.find(
-      (profile) => profile.facility.facilityId === otherFacilityMatch.facilityId
-    );
-    return {
-      kind: "other_facility",
-      query: trimmed,
-      otherFacilityName:
-        ownerProfile?.facility.facilityName ?? "สนามอื่นในระบบ",
-    };
-  }
-
-  const otherFacilityByPrefix = allProfiles.find(
-    (profile) =>
-      profile.facility.facilityId !== currentFacilityId &&
-      normalized.startsWith(`${profile.facility.facilityCode.toUpperCase()}-`)
-  );
-  if (otherFacilityByPrefix) {
-    return {
-      kind: "other_facility",
-      query: trimmed,
-      otherFacilityName: otherFacilityByPrefix.facility.facilityName,
-    };
-  }
-
   return {
     kind: "not_found",
     query: trimmed,
-  };
-}
-
-export function buildOnsiteBookingCode(
-  facilityCode: string,
-  existingBookings: readonly StaffBookingItem[]
-): string {
-  // สร้างรหัสการจองจำลองความยาวคงที่ 4 หลักสำหรับผู้ลงทะเบียนหน้าสนาม
-  const nextSeq = 900 + existingBookings.length + 1;
-  return `${facilityCode}-26-${String(nextSeq).padStart(4, "0")}`;
-}
-
-export function createOnsiteBookingItem(params: {
-  readonly facilityId: number;
-  readonly facilityCode: string;
-  readonly slot: FacilityTimeSlotOption;
-  readonly input: OnsiteRegistrationInput;
-  readonly existingBookings: readonly StaffBookingItem[];
-}): StaffBookingItem {
-  // สร้างรายการเข้าใช้งานแบบลงทะเบียนหน้าสนามพร้อมตั้งสถานะเป็นเช็กอินแล้วทันที
-  const maxId = params.existingBookings.reduce(
-    (acc, item) => (item.bookingId > acc ? item.bookingId : acc),
-    4000
-  );
-  const formattedTime = params.input.checkinTime.trim()
-    ? `${params.input.checkinTime.trim()} น.`
-    : `${formatCurrentThaiTimeInput()} น.`;
-
-  return {
-    bookingId: maxId + 1,
-    facilityId: params.facilityId,
-    timeSlotId: params.slot.timeSlotId,
-    bookingCode: buildOnsiteBookingCode(
-      params.facilityCode,
-      params.existingBookings
-    ),
-    bookerName: params.input.fullName.trim(),
-    bookerPhone: params.input.phoneNumber.trim(),
-    usageType: params.input.usageType,
-    playerCount: params.input.usageType === "individual" ? 1 : params.input.playerCount,
-    slotLabel: params.slot.label,
-    openTime: params.slot.openTime,
-    closeTime: params.slot.closeTime,
-    status: "checked_in",
-    sourceType: "onsite",
-    bookedAt: formattedTime,
-    checkedInAt: formattedTime,
-    note: params.input.note.trim() || "ลงทะเบียนเข้าใช้งานหน้าสนาม",
   };
 }
