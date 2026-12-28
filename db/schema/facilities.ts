@@ -7,9 +7,7 @@ export const tb_facilties = mysqlTable("tb_facilties",{
     facility_name:varchar({length:255}).notNull(),
     sport_type:varchar({length:150}).notNull(),
     max_player:int().default(1),
-    status:mysqlEnum(["pending", "checked_in" ,"cancelled"])
-    .default("pending")
-    .notNull(),
+    status:boolean().default(true).notNull(),
     facility_imgpath:varchar({length:255}),
     update_at:timestamp(),
 })
@@ -31,6 +29,8 @@ export const tb_bookings = mysqlTable("tb_bookings",{
     Headcount:int().notNull().default(1),
     booking_date:timestamp(),
     booking_type:varchar({length:50}).notNull(),
-    status:boolean().default(false).notNull(),
+    status:mysqlEnum(["pending", "checked_in" ,"cancelled"])
+    .default("pending")
+    .notNull(),
     checkin_time:datetime(),
 })
