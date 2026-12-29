@@ -89,7 +89,7 @@ export const SIDEBAR_MENUS_BY_ROLE: Readonly<
     {
       id: "admin-announcements",
       label: "ประชาสัมพันธ์",
-      href: "/admin/announcements",
+      href: "/announcements",
       icon: "bell",
     },
   ],
@@ -128,7 +128,7 @@ export const SIDEBAR_MENUS_BY_ROLE: Readonly<
     {
       id: "staff-announcements",
       label: "ประชาสัมพันธ์",
-      href: "/staff/announcements",
+      href: "/announcements",
       icon: "bell",
     },
   ],
@@ -163,6 +163,12 @@ export const SIDEBAR_MENUS_BY_ROLE: Readonly<
       label: "ตารางสนาม",
       href: "/coach/schedule",
       icon: "calendar",
+    },
+    {
+      id: "coach-announcements",
+      label: "ประชาสัมพันธ์",
+      href: "/announcements",
+      icon: "bell",
     },
   ],
   user: [

@@ -170,7 +170,7 @@ export function AnnouncementWorkspace({
     setRetrying(true);
     try {
       const res = await requestJson<readonly AnnouncementItemDTO[]>(
-        "/api/admin/announcements",
+        "/api/announcements",
         "GET"
       );
       if (!res.ok) {
@@ -237,7 +237,7 @@ export function AnnouncementWorkspace({
     try {
       if (editingPost) {
         const res = await requestJson<AnnouncementItemDTO>(
-          `/api/admin/announcements/${editingPost.id}`,
+          `/api/announcements/${editingPost.id}`,
           "PATCH",
           payload
         );
@@ -257,7 +257,7 @@ export function AnnouncementWorkspace({
       }
 
       const res = await requestJson<AnnouncementItemDTO>(
-        "/api/admin/announcements",
+        "/api/announcements",
         "POST",
         payload
       );
@@ -297,7 +297,7 @@ export function AnnouncementWorkspace({
     setDeletingPostId(post.id);
     try {
       const res = await requestJson<{ readonly id: string }>(
-        `/api/admin/announcements/${post.id}`,
+        `/api/announcements/${post.id}`,
         "DELETE"
       );
 

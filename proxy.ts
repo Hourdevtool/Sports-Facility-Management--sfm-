@@ -52,7 +52,7 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     return res;
   }
 
-  // 2. หน้าหลังบ้านที่จำกัดสิทธิ์ (/admin, /staff, /coach)
+  // 2. หน้าหลังบ้านที่จำกัดสิทธิ์ (/admin, /staff, /coach, /announcements)
   // ทั้งกรณีไม่ล็อกอินและไม่มีสิทธิ์ ให้แสดงหน้า 404 เพื่อไม่เปิดเผยการมีอยู่ของ route
   if (rule) {
     if (!session || !canAccessRoute(session.role, rule)) {
@@ -86,6 +86,7 @@ export const config = {
     "/admin/:path*",
     "/staff/:path*",
     "/coach/:path*",
+    "/announcements/:path*",
     {
       source:
         "/((?!api|_next/static|_next/image|favicon\\.ico|icon\\.svg|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|glb|woff2|css|js)$).*)",

@@ -5,6 +5,7 @@ import { asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/drizzle";
 import { tb_PR, tb_PRfileuploads } from "@/db/schema/pr";
 import { tb_users } from "@/db/schema/users";
+import { ANNOUNCEMENT_ALLOWED_ROLES } from "@/lib/auth/access";
 import { extractPlainText, sanitizeRichTextHtml } from "@/lib/sanitize-html";
 import { deleteUploadedFile, isSafeUploadPath } from "@/lib/uploads";
 import type {
@@ -384,7 +385,11 @@ export async function createAnnouncement(
       .limit(1);
 
     const author = authors[0];
-    if (!author || !author.status || author.role !== "admin") {
+    if (
+      !author ||
+      !author.status ||
+      !ANNOUNCEMENT_ALLOWED_ROLES.includes(author.role)
+    ) {
       return {
         ok: false,
         status: 403,
