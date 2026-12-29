@@ -16,13 +16,14 @@ import {
   Users,
 } from "lucide-react";
 
-import { Button } from "@/app/components/ui/Button";
+import { Button, buttonVariants } from "@/app/components/ui/Button";
 import { SlideOverSheet } from "@/app/components/ui/SlideOverSheet";
 import { StatusBadge } from "@/app/components/ui/StatusBadge";
 import {
   buildCheckinSearchHref,
   formatThaiFullDateBE,
 } from "@/lib/facilities/calendar-helpers";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type { StaffBookingStatus } from "@/types/checkin";
 import type { FacilityItemDTO } from "@/types/facility";
@@ -120,6 +121,35 @@ export function StaffDayScheduleSheet({
     return daySummary.bookings.filter((b) => b.status === "checked_in").length;
   }, [daySummary]);
 
+  const handleToggleSlot = async (
+    slot: FacilityItemDTO["timeSlots"][number],
+    activeBookingCount: number,
+    activeHeadcount: number
+  ): Promise<void> => {
+    const confirmed = slot.isActive
+      ? await notify.confirm({
+          title: `ปิดรับจองรอบ ${slot.openTime}–${slot.closeTime} น. ทุกวัน?`,
+          description:
+            activeBookingCount > 0
+              ? `การปิดรอบนี้มีผลกับตารางประจำวันของสนามทุกวัน (วันที่เลือกมีคิวจองอยู่ ${activeBookingCount.toLocaleString("th-TH")} คิว / ${activeHeadcount.toLocaleString("th-TH")} คน — คิวเดิมจะไม่ถูกยกเลิกอัตโนมัติ)`
+              : "การปิดรอบนี้มีผลกับตารางประจำวันของสนามทุกวัน ผู้ใช้งานจะไม่สามารถจองรอบนี้ได้จนกว่าจะเปิดอีกครั้ง",
+          confirmText: "ยืนยันปิดรอบประจำวัน",
+          cancelText: "ยกเลิก",
+          tone: "warning",
+        })
+      : await notify.confirm({
+          title: `เปิดรับจองรอบ ${slot.openTime}–${slot.closeTime} น. ทุกวัน?`,
+          description:
+            "รอบเวลานี้จะกลับมาเปิดให้ประชาชนและโค้ชจองได้ในตารางประจำวันทุกวัน",
+          confirmText: "ยืนยันเปิดรับจอง",
+          cancelText: "ยกเลิก",
+          tone: "primary",
+        });
+
+    if (!confirmed) return;
+    onToggleTimeSlot(slot.id, !slot.isActive);
+  };
+
   const title = dateKey ? formatThaiFullDateBE(dateKey) : "ตารางการจองรายวัน";
   const description = `${facility.name} · ${facility.sportType} (สูงสุด ${facility.maxPlayers} คน/รอบ)`;
 
@@ -135,12 +165,12 @@ export function StaffDayScheduleSheet({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="auto"
             onClick={() => {
               onClose();
               onOpenSettings();
             }}
-            className="h-9 rounded-lg border-slate-200 px-3 font-secondary text-xs font-medium text-slate-700"
+            className="min-h-11 w-full rounded-lg border-slate-200 px-3 font-secondary text-xs font-medium text-slate-700 transition-all duration-150 active:scale-[0.98] motion-reduce:transition-none sm:h-9 sm:min-h-9 sm:w-auto"
           >
             <SlidersHorizontal className="size-3.5" aria-hidden="true" />
             <span>ตั้งค่าสนาม / รอบเวลา</span>
@@ -148,7 +178,10 @@ export function StaffDayScheduleSheet({
 
           <Link
             href="/staff/checkin"
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand-blue px-4 font-primary text-xs font-semibold text-white transition-colors hover:bg-button-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/50"
+            className={cn(
+              buttonVariants({ variant: "brand", size: "auto" }),
+              "min-h-11 w-full rounded-[10px] px-4 font-primary text-xs font-semibold transition-all duration-150 active:scale-[0.98] motion-reduce:transition-none sm:h-9 sm:min-h-9 sm:w-auto"
+            )}
           >
             <QrCode className="size-3.5" aria-hidden="true" />
             <span>ไปหน้าเช็กอินสนาม</span>
@@ -224,9 +257,14 @@ export function StaffDayScheduleSheet({
           <div className="space-y-3.5">
             {facility.timeSlots.map((slot) => {
               const slotBookings = bookingsByTimeId.get(slot.id) ?? [];
-              const activeHeadcount = slotBookings
-                .filter((b) => b.status !== "cancelled")
-                .reduce((sum, b) => sum + b.headcount, 0);
+              const activeBookings = slotBookings.filter(
+                (b) => b.status !== "cancelled"
+              );
+              const activeBookingCount = activeBookings.length;
+              const activeHeadcount = activeBookings.reduce(
+                (sum, b) => sum + b.headcount,
+                0
+              );
               const isToggling = togglingSlotIds.has(slot.id);
               const isFull = activeHeadcount >= facility.maxPlayers;
 
@@ -234,7 +272,7 @@ export function StaffDayScheduleSheet({
                 <div
                   key={slot.id}
                   className={cn(
-                    "overflow-hidden rounded-xl border transition-colors",
+                    "animate-in fade-in-0 overflow-hidden rounded-xl border transition-colors duration-200 motion-reduce:animate-none",
                     slot.isActive
                       ? "border-slate-200/90 bg-white"
                       : "border-slate-200/70 bg-slate-50/70"
@@ -272,21 +310,34 @@ export function StaffDayScheduleSheet({
 
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={slot.isActive}
+                      aria-label={
+                        slot.isActive
+                          ? `ปิดรับจองรอบ ${slot.openTime}–${slot.closeTime} น. ทุกวัน`
+                          : `เปิดรับจองรอบ ${slot.openTime}–${slot.closeTime} น. ทุกวัน`
+                      }
                       disabled={isToggling}
-                      onClick={() => onToggleTimeSlot(slot.id, !slot.isActive)}
+                      onClick={() => {
+                        void handleToggleSlot(
+                          slot,
+                          activeBookingCount,
+                          activeHeadcount
+                        );
+                      }}
                       className={cn(
-                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 font-secondary text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                        "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-secondary text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:h-9 sm:min-h-9",
                         slot.isActive
                           ? "border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100"
                           : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                       )}
                     >
                       {isToggling ? (
-                        <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                       ) : slot.isActive ? (
-                        <CheckCircle2 className="size-3" aria-hidden="true" />
+                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
                       ) : (
-                        <Power className="size-3" aria-hidden="true" />
+                        <Power className="size-3.5" aria-hidden="true" />
                       )}
                       <span>{slot.isActive ? "เปิดรับจอง" : "ปิดรอบ"}</span>
                     </button>
@@ -294,18 +345,24 @@ export function StaffDayScheduleSheet({
 
                   {/* รายการจองในรอบนี้ */}
                   {slotBookings.length === 0 ? (
-                    <div className="px-3.5 py-3 font-secondary text-xs text-slate-400">
+                    <div className="px-3.5 py-3 font-secondary text-xs text-slate-500">
                       ยังไม่มีรายการจองในรอบนี้
                     </div>
                   ) : (
                     <ul className="divide-y divide-slate-100">
-                      {slotBookings.map((booking) => {
+                      {[...slotBookings]
+                        .sort(
+                          (a, b) =>
+                            Number(a.status === "cancelled") -
+                            Number(b.status === "cancelled")
+                        )
+                        .map((booking) => {
                         const badge = BOOKING_STATUS_BADGE[booking.status];
                         return (
                           <li key={booking.bookingId}>
                             <Link
                               href={buildCheckinSearchHref(booking.bookingCode)}
-                              className="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-blue-50/50 focus-visible:bg-blue-50/70 focus-visible:outline-none"
+                              className="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-blue-50/50 focus-visible:bg-blue-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/60"
                             >
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +384,11 @@ export function StaffDayScheduleSheet({
                               </div>
 
                               <span className="inline-flex shrink-0 items-center gap-1 font-secondary text-xs font-medium text-slate-500 transition-colors group-hover:text-brand-blue">
-                                <span>เช็กอิน</span>
+                                <span>
+                                  {booking.status === "pending"
+                                    ? "เช็กอิน"
+                                    : "ดูข้อมูล"}
+                                </span>
                                 <ArrowUpRight
                                   className="size-3.5"
                                   aria-hidden="true"
@@ -346,15 +407,20 @@ export function StaffDayScheduleSheet({
             {/* คิวจองจากรอบเวลาเดิมที่ถูกเก็บเข้าคลังประวัติ (Soft-Archive) */}
             {archivedSlotGroups.length > 0 ? (
               <div className="space-y-2.5 pt-2">
-                <div className="flex items-center gap-1.5 font-primary text-xs font-semibold text-gold-800">
-                  <Archive className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>รอบเวลาเดิมที่มีคิวจองค้างอยู่ (เก็บประวัติ)</span>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 font-primary text-xs font-semibold text-gold-800">
+                    <Archive className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>รอบเวลาเดิมที่มีคิวจองค้างอยู่</span>
+                  </div>
+                  <p className="font-secondary text-xs text-slate-600">
+                    ผู้จองเดิมยังคงเข้าเช็กอินและใช้งานได้ตามเวลาที่จองไว้
+                  </p>
                 </div>
 
                 {archivedSlotGroups.map((group) => (
                   <div
                     key={group.timeId}
-                    className="overflow-hidden rounded-xl border border-gold-300/80 bg-gold-50/40"
+                    className="animate-in fade-in-0 overflow-hidden rounded-xl border border-gold-300/80 bg-gold-50/40 duration-200 motion-reduce:animate-none"
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-gold-200/80 px-3.5 py-2">
                       <div className="flex items-center gap-2">
@@ -372,13 +438,19 @@ export function StaffDayScheduleSheet({
                     </div>
 
                     <ul className="divide-y divide-gold-200/50 bg-white">
-                      {group.bookings.map((booking) => {
+                      {[...group.bookings]
+                        .sort(
+                          (a, b) =>
+                            Number(a.status === "cancelled") -
+                            Number(b.status === "cancelled")
+                        )
+                        .map((booking) => {
                         const badge = BOOKING_STATUS_BADGE[booking.status];
                         return (
                           <li key={booking.bookingId}>
                             <Link
                               href={buildCheckinSearchHref(booking.bookingCode)}
-                              className="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-blue-50/50 focus-visible:bg-blue-50/70 focus-visible:outline-none"
+                              className="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-blue-50/50 focus-visible:bg-blue-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/60"
                             >
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -400,7 +472,11 @@ export function StaffDayScheduleSheet({
                               </div>
 
                               <span className="inline-flex shrink-0 items-center gap-1 font-secondary text-xs font-medium text-slate-500 transition-colors group-hover:text-brand-blue">
-                                <span>เช็กอิน</span>
+                                <span>
+                                  {booking.status === "pending"
+                                    ? "เช็กอิน"
+                                    : "ดูข้อมูล"}
+                                </span>
                                 <ArrowUpRight
                                   className="size-3.5"
                                   aria-hidden="true"

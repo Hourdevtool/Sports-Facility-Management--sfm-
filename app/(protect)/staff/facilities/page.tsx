@@ -16,16 +16,47 @@ export const metadata: Metadata = {
     "ตรวจสอบปฏิทินการจองรายเดือน สลับเปิด–ปิดสถานะสนามและรอบเวลา และปรับตั้งค่าสนามกีฬาที่รับผิดชอบ",
 };
 
-async function StaffFacilityLoader() {
-  // ตรวจสอบสิทธิ์เจ้าหน้าที่หรือคณะกรรมการและโหลดข้อมูลสนามพร้อมตารางเดือนปัจจุบัน
-  const session = await getServerSession();
+interface StaffFacilitiesSearchParams {
+  readonly facilityId?: string | readonly string[];
+  readonly month?: string | readonly string[];
+}
+
+interface StaffFacilitiesPageProps {
+  readonly searchParams: Promise<StaffFacilitiesSearchParams>;
+}
+
+function getSingleSearchParam(
+  value: string | readonly string[] | undefined
+): string | undefined {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0];
+  return undefined;
+}
+
+async function StaffFacilityLoader({
+  searchParams,
+}: {
+  readonly searchParams: Promise<StaffFacilitiesSearchParams>;
+}) {
+  // ตรวจสอบสิทธิ์เจ้าหน้าที่หรือคณะกรรมการและโหลดข้อมูลสนามพร้อมตารางเดือนตาม URL
+  const [session, resolvedSearchParams] = await Promise.all([
+    getServerSession(),
+    searchParams,
+  ]);
   if (!session || (session.role !== "staff" && session.role !== "admin")) {
     redirect("/login");
   }
 
+  const preferredFacilityId = getSingleSearchParam(
+    resolvedSearchParams.facilityId
+  );
+  const preferredMonthKey = getSingleSearchParam(resolvedSearchParams.month);
+
   const bootstrapRes = await getStaffFacilityBootstrap(
     session.sub,
-    session.role
+    session.role,
+    preferredFacilityId,
+    preferredMonthKey
   );
 
   if (!bootstrapRes.ok) {
@@ -61,7 +92,14 @@ async function StaffFacilityLoader() {
             >
               ไปหน้าจัดการสนามคณะกรรมการ
             </Link>
-          ) : null}
+          ) : (
+            <a
+              href="/staff/facilities"
+              className="mt-5 inline-flex h-10 items-center justify-center rounded-[10px] bg-brand-blue px-5 font-primary text-sm font-semibold text-white transition-colors hover:bg-button-primary"
+            >
+              ลองโหลดใหม่
+            </a>
+          )}
         </div>
       </main>
     );
@@ -75,11 +113,13 @@ async function StaffFacilityLoader() {
   );
 }
 
-export default function StaffFacilitiesPage() {
+export default function StaffFacilitiesPage({
+  searchParams,
+}: StaffFacilitiesPageProps) {
   // หน้าจัดการสนามของเจ้าหน้าที่พร้อม Suspense ตามข้อกำหนด Next.js 16 cacheComponents
   return (
     <Suspense fallback={<StaffFacilitySkeleton />}>
-      <StaffFacilityLoader />
+      <StaffFacilityLoader searchParams={searchParams} />
     </Suspense>
   );
 }

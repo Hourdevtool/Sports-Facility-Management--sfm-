@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
 
 import { db } from "@/db/drizzle";
 import {
@@ -11,6 +11,7 @@ import {
 import { tb_users } from "@/db/schema/users";
 import {
   getBangkokCurrentMonthKey,
+  getBangkokTodayKey,
   parseMonthKey,
   toBangkokDateKey,
 } from "@/lib/facilities/calendar-helpers";
@@ -417,40 +418,76 @@ export async function getStaffFacilityMonthSchedule(
     parsedMonth.year,
     parsedMonth.monthIndex
   );
+  const todayKey = getBangkokTodayKey();
+  const startOfBangkokTodayUtc = new Date(`${todayKey}T00:00:00+07:00`);
 
-  const bookingRows = await db
-    .select({
-      booking_id: tb_bookings.booking_id,
-      booking_code: tb_bookings.booking_code,
-      time_id: tb_bookings.time_id,
-      headcount: tb_bookings.Headcount,
-      booking_date: tb_bookings.booking_date,
-      booking_type: tb_bookings.booking_type,
-      status: tb_bookings.status,
-      checkin_time: tb_bookings.checkin_time,
-      user_name: tb_users.full_name,
-      user_phone: tb_users.phone_number,
-      open_time: tb_facilities_time.open_time,
-      close_time: tb_facilities_time.close_time,
-    })
-    .from(tb_bookings)
-    .innerJoin(
-      tb_facilities_time,
-      eq(tb_bookings.time_id, tb_facilities_time.time_id)
-    )
-    .innerJoin(tb_users, eq(tb_bookings.user_id, tb_users.user_id))
-    .where(
-      and(
-        eq(tb_facilities_time.facility_id, facilityId),
-        gte(tb_bookings.booking_date, startUtc),
-        lt(tb_bookings.booking_date, endUtc)
+  const [bookingRows, activeImpactRows] = await Promise.all([
+    db
+      .select({
+        booking_id: tb_bookings.booking_id,
+        booking_code: tb_bookings.booking_code,
+        time_id: tb_bookings.time_id,
+        headcount: tb_bookings.Headcount,
+        booking_date: tb_bookings.booking_date,
+        booking_type: tb_bookings.booking_type,
+        status: tb_bookings.status,
+        checkin_time: tb_bookings.checkin_time,
+        user_name: tb_users.full_name,
+        user_phone: tb_users.phone_number,
+        open_time: tb_facilities_time.open_time,
+        close_time: tb_facilities_time.close_time,
+      })
+      .from(tb_bookings)
+      .innerJoin(
+        tb_facilities_time,
+        eq(tb_bookings.time_id, tb_facilities_time.time_id)
       )
-    )
-    .orderBy(
-      asc(tb_bookings.booking_date),
-      asc(tb_facilities_time.open_time),
-      asc(tb_bookings.booking_id)
-    );
+      .innerJoin(tb_users, eq(tb_bookings.user_id, tb_users.user_id))
+      .where(
+        and(
+          eq(tb_facilities_time.facility_id, facilityId),
+          gte(tb_bookings.booking_date, startUtc),
+          lt(tb_bookings.booking_date, endUtc)
+        )
+      )
+      .orderBy(
+        asc(tb_bookings.booking_date),
+        asc(tb_facilities_time.open_time),
+        asc(tb_bookings.booking_id)
+      ),
+    db
+      .select({
+        booking_date: tb_bookings.booking_date,
+        headcount: tb_bookings.Headcount,
+      })
+      .from(tb_bookings)
+      .innerJoin(
+        tb_facilities_time,
+        eq(tb_bookings.time_id, tb_facilities_time.time_id)
+      )
+      .where(
+        and(
+          eq(tb_facilities_time.facility_id, facilityId),
+          gte(tb_bookings.booking_date, startOfBangkokTodayUtc),
+          ne(tb_bookings.status, "cancelled")
+        )
+      ),
+  ]);
+
+  let todayBookings = 0;
+  let todayHeadcount = 0;
+  let upcomingBookings = 0;
+
+  for (const row of activeImpactRows) {
+    if (!row.booking_date) continue;
+    const dateKey = toBangkokDateKey(row.booking_date);
+    if (dateKey === todayKey) {
+      todayBookings += 1;
+      todayHeadcount += row.headcount;
+    } else if (dateKey > todayKey) {
+      upcomingBookings += 1;
+    }
+  }
 
   const groupedByDate = new Map<string, StaffFacilityBookingSummaryDTO[]>();
 
@@ -549,6 +586,11 @@ export async function getStaffFacilityMonthSchedule(
       month: monthKey,
       facility,
       days,
+      activeImpact: {
+        todayBookings,
+        todayHeadcount,
+        upcomingBookings,
+      },
     },
   };
 }
@@ -556,8 +598,8 @@ export async function getStaffFacilityMonthSchedule(
 export async function getStaffFacilityBootstrap(
   userId: string,
   role: UserRole,
-  rawFacilityId?: unknown,
-  rawMonthKey?: unknown
+  preferredFacilityId?: unknown,
+  preferredMonthKey?: unknown
 ): Promise<ServiceResult<StaffFacilityBootstrapDTO>> {
   // โหลดข้อมูลเริ่มต้นทั้งหมดสำหรับหน้าจัดการสนามฝั่งเจ้าหน้าที่
   const facilitiesRes = await getStaffManagedFacilities(userId, role);
@@ -574,17 +616,23 @@ export async function getStaffFacilityBootstrap(
     };
   }
 
-  const requestedId = parsePositiveIntId(rawFacilityId);
+  const requestedId = parsePositiveIntId(preferredFacilityId);
   const selectedFacility =
     (requestedId
       ? facilities.find((item) => item.id === requestedId)
       : undefined) ?? facilities[0]!;
 
+  const resolvedMonthKey =
+    typeof preferredMonthKey === "string" &&
+    parseMonthKey(preferredMonthKey.trim()) !== null
+      ? preferredMonthKey.trim()
+      : getBangkokCurrentMonthKey();
+
   const scheduleRes = await getStaffFacilityMonthSchedule(
     userId,
     role,
     selectedFacility.id,
-    rawMonthKey
+    resolvedMonthKey
   );
   if (!scheduleRes.ok) {
     return scheduleRes;

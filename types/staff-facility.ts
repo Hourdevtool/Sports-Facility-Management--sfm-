@@ -38,10 +38,17 @@ export interface StaffCalendarDaySummaryDTO {
   readonly bookings: readonly StaffFacilityBookingSummaryDTO[];
 }
 
+export interface StaffFacilityActiveImpactDTO {
+  readonly todayBookings: number;
+  readonly todayHeadcount: number;
+  readonly upcomingBookings: number;
+}
+
 export interface StaffFacilityMonthScheduleDTO {
   readonly month: string;
   readonly facility: FacilityItemDTO;
   readonly days: Readonly<Record<string, StaffCalendarDaySummaryDTO>>;
+  readonly activeImpact: StaffFacilityActiveImpactDTO;
 }
 
 export interface StaffFacilityBootstrapDTO {

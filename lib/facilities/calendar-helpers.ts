@@ -175,3 +175,108 @@ export function buildCheckinSearchHref(bookingCode: string): string {
   if (!trimmed) return "/staff/checkin";
   return `/staff/checkin?code=${encodeURIComponent(trimmed)}`;
 }
+
+export function getWeekStartDate(date: Date): Date {
+  // คืนค่าวันจันทร์เริ่มต้นสัปดาห์ของวันที่ที่ระบุ (Local midnight)
+  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = result.getDay(); // 0 = Sun, 1 = Mon, ...
+  const diff = day === 0 ? -6 : 1 - day;
+  result.setDate(result.getDate() + diff);
+  return result;
+}
+
+export function getConsecutiveDateKeys(
+  startDate: Date,
+  count: number
+): readonly string[] {
+  // สร้างรายการรหัสวันที่ YYYY-MM-DD ต่อเนื่องกันตามจำนวนวันที่ต้องการ
+  const keys: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const next = new Date(
+      startDate.getFullYear(),
+      startDate.getMonth(),
+      startDate.getDate() + i
+    );
+    keys.push(toCalendarCellDateKey(next));
+  }
+  return keys;
+}
+
+export function parseHHMMToMinutes(time: string): number {
+  // แปลงเวลา HH:MM เป็นจำนวนนาทีตั้งแต่ 00:00
+  const [hStr, mStr] = time.split(":");
+  const hours = Number.parseInt(hStr ?? "0", 10);
+  const minutes = Number.parseInt(mStr ?? "0", 10);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return 0;
+  return Math.max(0, Math.min(24 * 60, hours * 60 + minutes));
+}
+
+export function formatThaiWeekRangeBE(dateKeys: readonly string[]): string {
+  // แสดงช่วงวันที่ของสัปดาห์ภาษาไทย พ.ศ. เช่น "28 ธ.ค. – 3 ม.ค. 2570" หรือ "ธันวาคม 2569"
+  const firstKey = dateKeys[0];
+  const lastKey = dateKeys[dateKeys.length - 1];
+  if (!firstKey || !lastKey) return "";
+
+  const first = parseDateKeyToLocalDate(firstKey);
+  const last = parseDateKeyToLocalDate(lastKey);
+  if (!first || !last) return "";
+
+  if (
+    first.getFullYear() === last.getFullYear() &&
+    first.getMonth() === last.getMonth()
+  ) {
+    return formatThaiMonthYearBE(first.getFullYear(), first.getMonth());
+  }
+
+  const firstMonth = THAI_MONTH_SHORT_NAMES[first.getMonth()] ?? "";
+  const lastMonth = THAI_MONTH_SHORT_NAMES[last.getMonth()] ?? "";
+  const lastYearBE = last.getFullYear() + 543;
+  return `${first.getDate()} ${firstMonth} – ${last.getDate()} ${lastMonth} ${lastYearBE}`;
+}
+
+export function formatThaiDayColumnHeader(dateKey: string): {
+  readonly weekday: string;
+  readonly dayNumber: number;
+  readonly isSunday: boolean;
+} {
+  // คืนค่าชื่อวันย่อและเลขวันที่สำหรับหัวคอลัมน์ Time-Grid
+  const parsed = parseDateKeyToLocalDate(dateKey);
+  if (!parsed) {
+    return { weekday: "", dayNumber: 0, isSunday: false };
+  }
+  const day = parsed.getDay();
+  return {
+    weekday: THAI_WEEKDAY_SHORT_NAMES[day] ?? "",
+    dayNumber: parsed.getDate(),
+    isSunday: day === 0,
+  };
+}
+
+const BANGKOK_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Bangkok",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export function getBangkokNowMinutesAndLabel(): {
+  readonly minutes: number;
+  readonly label: string;
+} {
+  // คืนค่าเวลาปัจจุบันในเขตเวลา Asia/Bangkok สำหรับเส้นบอกเวลาสดบน Time-Grid
+  const parts = BANGKOK_TIME_FORMATTER.formatToParts(new Date());
+  const hour = Number.parseInt(
+    parts.find((p) => p.type === "hour")?.value ?? "0",
+    10
+  );
+  const minute = Number.parseInt(
+    parts.find((p) => p.type === "minute")?.value ?? "0",
+    10
+  );
+  const safeHour = Number.isFinite(hour) ? hour % 24 : 0;
+  const safeMinute = Number.isFinite(minute) ? minute : 0;
+  return {
+    minutes: safeHour * 60 + safeMinute,
+    label: `${String(safeHour).padStart(2, "0")}:${String(safeMinute).padStart(2, "0")}`,
+  };
+}
