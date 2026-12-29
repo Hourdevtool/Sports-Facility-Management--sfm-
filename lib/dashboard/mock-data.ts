@@ -419,7 +419,7 @@ function buildAdminRangeData(
       },
       {
         label: "ลงประกาศใหม่",
-        href: "/admin/announcements",
+        href: "/announcements",
         icon: "megaphone",
         variant: "outline",
       },
@@ -704,7 +704,7 @@ function buildAdminRangeData(
           insightText:
             "ช่วง 09:00-15:00 น. มีผู้ใช้บริการน้อย แนะนำจัดโปรโมชันหรือรอบซ้อมเยาวชนช่วงสาย",
           insightTone: "danger",
-          detailHref: "/admin/announcements",
+          detailHref: "/announcements",
           detailLinkLabel: "สร้างประกาศประชาสัมพันธ์",
         },
       ],

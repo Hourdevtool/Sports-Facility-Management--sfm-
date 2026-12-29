@@ -434,7 +434,7 @@ function ComposerFormBody({
 
     for (const file of validFiles) {
       const res = await uploadFormFile<UploadedAnnouncementFileDTO>(
-        "/api/admin/announcements/upload",
+        "/api/announcements/upload",
         file,
         "file"
       );

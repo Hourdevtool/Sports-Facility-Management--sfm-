@@ -1,5 +1,6 @@
 import type { NextRequest, NextResponse } from "next/server";
 
+import { ANNOUNCEMENT_ALLOWED_ROLES } from "@/lib/auth/access";
 import {
   guardProtectedJson,
   guardProtectedRequest,
@@ -19,13 +20,13 @@ export async function PATCH(
   req: NextRequest,
   context: AnnouncementRouteContext
 ): Promise<NextResponse> {
-  // แก้ไขรายละเอียดประกาศตามรหัสที่ระบุ (เฉพาะผู้ดูแลระบบ)
+  // แก้ไขรายละเอียดประกาศตามรหัสที่ระบุ (admin, staff, coach)
   try {
     const guard = await guardProtectedJson(req, {
-      roles: ["admin"],
+      roles: ANNOUNCEMENT_ALLOWED_ROLES,
       maxBytes: 32_768,
       rateLimit: {
-        key: "admin:announcements:update",
+        key: "announcements:update",
         limit: 30,
         windowMs: 60_000,
       },
@@ -37,10 +38,7 @@ export async function PATCH(
     if (!result.ok) return jsonError(result.message, result.status);
     return jsonOk(result.data, 200);
   } catch (error: unknown) {
-    console.error(
-      "[api/admin/announcements/[id]][PATCH] unexpected_error",
-      error
-    );
+    console.error("[api/announcements/[id]][PATCH] unexpected_error", error);
     return jsonError("เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่อีกครั้ง", 500);
   }
 }
@@ -49,13 +47,13 @@ export async function DELETE(
   req: NextRequest,
   context: AnnouncementRouteContext
 ): Promise<NextResponse> {
-  // ลบประกาศตามรหัสที่ระบุ (เฉพาะผู้ดูแลระบบ)
+  // ลบประกาศตามรหัสที่ระบุ (admin, staff, coach)
   try {
     const guard = await guardProtectedRequest(req, {
-      roles: ["admin"],
+      roles: ANNOUNCEMENT_ALLOWED_ROLES,
       checkOrigin: true,
       rateLimit: {
-        key: "admin:announcements:delete",
+        key: "announcements:delete",
         limit: 20,
         windowMs: 60_000,
       },
@@ -67,10 +65,7 @@ export async function DELETE(
     if (!result.ok) return jsonError(result.message, result.status);
     return jsonOk(result.data, 200);
   } catch (error: unknown) {
-    console.error(
-      "[api/admin/announcements/[id]][DELETE] unexpected_error",
-      error
-    );
+    console.error("[api/announcements/[id]][DELETE] unexpected_error", error);
     return jsonError("เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่อีกครั้ง", 500);
   }
 }

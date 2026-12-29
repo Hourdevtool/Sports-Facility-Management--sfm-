@@ -1,17 +1,18 @@
 import type { NextRequest, NextResponse } from "next/server";
 
+import { ANNOUNCEMENT_ALLOWED_ROLES } from "@/lib/auth/access";
 import { guardProtectedRequest, jsonError, jsonOk } from "@/lib/http";
 import { saveUploadedAnnouncementFile } from "@/lib/uploads";
 import type { UploadedAnnouncementFileDTO } from "@/types/announcement";
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  // อัปโหลดไฟล์แนบสำหรับประกาศและส่งคืนข้อมูลไฟล์ที่บันทึกแล้ว (เฉพาะผู้ดูแลระบบ)
+  // อัปโหลดไฟล์แนบสำหรับประกาศและส่งคืนข้อมูลไฟล์ที่บันทึกแล้ว (admin, staff, coach)
   try {
     const guard = await guardProtectedRequest(req, {
-      roles: ["admin"],
+      roles: ANNOUNCEMENT_ALLOWED_ROLES,
       checkOrigin: true,
       rateLimit: {
-        key: "admin:announcements:upload",
+        key: "announcements:upload",
         limit: 30,
         windowMs: 60_000,
       },
@@ -38,10 +39,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     return jsonOk(payload, 201);
   } catch (error: unknown) {
-    console.error(
-      "[api/admin/announcements/upload][POST] unexpected_error",
-      error
-    );
+    console.error("[api/announcements/upload][POST] unexpected_error", error);
     return jsonError(
       "เกิดข้อผิดพลาดในการอัปโหลดไฟล์ กรุณาลองใหม่อีกครั้ง",
       500
