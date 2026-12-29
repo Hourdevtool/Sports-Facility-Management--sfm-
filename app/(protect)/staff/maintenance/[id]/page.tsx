@@ -34,12 +34,13 @@ function DetailSkeleton() {
       role="status"
       aria-busy="true"
       aria-label="กำลังโหลดรายละเอียดงานซ่อม"
-      className="mx-auto w-full max-w-[1140px] flex-1 space-y-5 px-5 py-6 sm:px-10 sm:py-8"
+      className="mx-auto w-full max-w-[1360px] flex-1 space-y-5 px-4 py-5 sm:px-8 sm:py-6"
     >
-      <Skeleton className="h-8 w-64 rounded-[6px]" />
+      <Skeleton className="h-24 w-full rounded-[14px]" />
+      <Skeleton className="h-32 w-full rounded-[14px]" />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Skeleton className="h-96 rounded-[8px] lg:col-span-7" />
-        <Skeleton className="h-80 rounded-[8px] lg:col-span-5" />
+        <Skeleton className="h-[460px] rounded-[14px] lg:col-span-7" />
+        <Skeleton className="h-[460px] rounded-[14px] lg:col-span-5" />
       </div>
     </main>
   );
@@ -113,7 +114,7 @@ async function StaffMaintenanceDetailLoader({
   return (
     <main
       id="dashboard-main"
-      className="mx-auto w-full max-w-[1140px] flex-1 px-5 py-6 sm:px-10 sm:py-8"
+      className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-8 sm:py-6"
     >
       <StaffMaintenanceDetailView
         initialRepair={result.data}

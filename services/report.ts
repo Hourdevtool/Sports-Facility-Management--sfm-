@@ -5,6 +5,7 @@ import { tb_budgets } from "@/db/schema/budgets";
 import { tb_facilties } from "@/db/schema/facilities";
 import { tb_budget_requests, tb_repairs } from "@/db/schema/report";
 import { tb_users } from "@/db/schema/users";
+import { isSafeUploadPath } from "@/lib/uploads";
 import type { ServiceResult } from "@/types/auth";
 import type {
   BudgetRequestStatus,
@@ -96,10 +97,18 @@ export async function createRepairReport(
       ? (rawSeverity as RepairSeverity)
       : "MEDIUM";
 
-  const imageUrl =
-    typeof rawBody.imageUrl === "string" && rawBody.imageUrl.trim() !== ""
-      ? rawBody.imageUrl.trim().slice(0, 500)
-      : null;
+  const rawImageUrl =
+    typeof rawBody.imageUrl === "string" ? rawBody.imageUrl.trim() : "";
+
+  if (rawImageUrl !== "" && !isSafeUploadPath("reports", rawImageUrl)) {
+    return {
+      ok: false,
+      status: 400,
+      message: "พาธไฟล์รูปภาพไม่ถูกต้อง",
+    };
+  }
+
+  const imageUrl = rawImageUrl !== "" ? rawImageUrl : null;
 
   // ตรวจสอบว่ามี facility_id นี้ในฐานข้อมูลจริง
   const [facility] = await db
@@ -176,6 +185,8 @@ interface StaffRepairRow {
   readonly status: string;
   readonly actual_cost: number;
   readonly image_url: string | null;
+  readonly completion_docs_url: string | null;
+  readonly completion_note: string | null;
   readonly reporter_name: string | null;
   readonly budget_request_id: number | null;
   readonly budget_request_status: string | null;
@@ -204,6 +215,8 @@ function toStaffRepairDTO(row: StaffRepairRow): StaffRepairItemDTO {
     status: effectiveStatus,
     actualCost: Number(row.actual_cost ?? 0),
     imageUrl: row.image_url,
+    completionDocsUrl: row.completion_docs_url,
+    completionNote: row.completion_note,
     reporterName: row.reporter_name,
     budgetRequestId: row.budget_request_id,
     budgetRequestStatus: budgetStatus,
@@ -228,6 +241,8 @@ const STAFF_REPAIR_COLUMNS = {
   status: tb_repairs.status,
   actual_cost: tb_repairs.actual_cost,
   image_url: tb_repairs.image_url,
+  completion_docs_url: tb_repairs.completion_docs_url,
+  completion_note: tb_repairs.completion_note,
   reporter_name: tb_users.full_name,
   budget_request_id: tb_repairs.budget_request_id,
   budget_request_status: tb_budget_requests.status,
@@ -415,35 +430,76 @@ export async function updateStaffRepair(
       200,
     );
 
-    const [createdRequest] = await db
-      .insert(tb_budget_requests)
-      .values({
-        budget_id: budgetId,
-        requester_id: staffId,
-        title: requestTitle,
-        total_estimated_amount: Number(rawEstimated.toFixed(2)),
-        status: "PENDING",
-      })
-      .$returningId();
+    const txResult = await db.transaction(async (tx) => {
+      // ตรวจสถานะล่าสุดภายใน transaction เพื่อป้องกันการสร้างคำขอใช้งบซ้ำซ้อน
+      const [latestRepair] = await tx
+        .select({
+          status: tb_repairs.status,
+          budget_request_id: tb_repairs.budget_request_id,
+          budget_status: tb_budget_requests.status,
+        })
+        .from(tb_repairs)
+        .leftJoin(
+          tb_budget_requests,
+          eq(tb_repairs.budget_request_id, tb_budget_requests.request_id),
+        )
+        .where(eq(tb_repairs.repair_id, repairId))
+        .limit(1);
 
-    const requestId = createdRequest?.request_id;
-    if (!requestId) {
-      return {
-        ok: false,
-        status: 500,
-        message: "ไม่สามารถสร้างคำขอใช้งบประมาณได้",
-      };
+      if (!latestRepair) {
+        return {
+          ok: false as const,
+          status: 404,
+          message: "ไม่พบรายการแจ้งซ่อมที่ระบุ",
+        };
+      }
+
+      const isAlreadySubmitted =
+        latestRepair.status !== "REPORTED" &&
+        latestRepair.budget_status !== "REJECTED";
+      if (isAlreadySubmitted) {
+        return {
+          ok: false as const,
+          status: 409,
+          message: "รายการนี้ถูกส่งขออนุมัติงบประมาณไปแล้ว",
+        };
+      }
+
+      const [createdRequest] = await tx
+        .insert(tb_budget_requests)
+        .values({
+          budget_id: budgetId,
+          requester_id: staffId,
+          title: requestTitle,
+          total_estimated_amount: Number(rawEstimated.toFixed(2)),
+          status: "PENDING",
+        })
+        .$returningId();
+
+      const requestId = createdRequest?.request_id;
+      if (!requestId) {
+        return {
+          ok: false as const,
+          status: 500,
+          message: "ไม่สามารถสร้างคำขอใช้งบประมาณได้",
+        };
+      }
+
+      await tx
+        .update(tb_repairs)
+        .set({
+          severity_level: rawSeverity,
+          budget_request_id: requestId,
+          status: "PENDING_APPROVAL",
+        })
+        .where(eq(tb_repairs.repair_id, repairId));
+
+      return { ok: true as const };
+    });
+
+    if (!txResult.ok) {
+      return txResult;
     }
-
-    await db
-      .update(tb_repairs)
-      .set({
-        severity_level: rawSeverity,
-        is_petty_cash: false,
-        budget_request_id: requestId,
-        status: "PENDING_APPROVAL",
-      })
-      .where(eq(tb_repairs.repair_id, repairId));
 
     return getStaffRepairById(staffId, repairId, includeAllForAdmin);
   }
@@ -474,14 +530,57 @@ export async function updateStaffRepair(
       };
     }
 
-    await db
-      .update(tb_repairs)
-      .set({
-        status: "COMPLETED",
-        actual_cost: Number(rawCost.toFixed(2)),
-        completed_at: new Date(),
-      })
-      .where(eq(tb_repairs.repair_id, repairId));
+    const rawDocsUrl =
+      typeof rawBody.completionDocsUrl === "string"
+        ? rawBody.completionDocsUrl.trim()
+        : "";
+    if (rawDocsUrl !== "" && !isSafeUploadPath("reports", rawDocsUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        message: "พาธไฟล์หลักฐานหลังซ่อมไม่ถูกต้อง",
+      };
+    }
+    const completionDocsUrl = rawDocsUrl !== "" ? rawDocsUrl : null;
+
+    const rawNote =
+      typeof rawBody.completionNote === "string"
+        ? rawBody.completionNote.trim()
+        : "";
+    if (rawNote.length > 2000) {
+      return {
+        ok: false,
+        status: 400,
+        message: "หมายเหตุการปิดงานต้องไม่เกิน 2,000 ตัวอักษร",
+      };
+    }
+    const completionNote = rawNote !== "" ? rawNote : null;
+    const normalizedCost = Number(rawCost.toFixed(2));
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(tb_repairs)
+        .set({
+          status: "COMPLETED",
+          actual_cost: normalizedCost,
+          completion_docs_url: completionDocsUrl,
+          completion_note: completionNote,
+          completed_at: new Date(),
+        })
+        .where(eq(tb_repairs.repair_id, repairId));
+
+      // ซิงก์ยอดจ่ายจริงกลับไปยังคำขอใช้งบประมาณที่เกี่ยวข้อง (ไม่เขียนทับ docs_url ของคำขอใช้งบ)
+      if (existing.data.budgetRequestId !== null) {
+        await tx
+          .update(tb_budget_requests)
+          .set({
+            actual_paid_amount: normalizedCost,
+          })
+          .where(
+            eq(tb_budget_requests.request_id, existing.data.budgetRequestId),
+          );
+      }
+    });
 
     return getStaffRepairById(staffId, repairId, includeAllForAdmin);
   }

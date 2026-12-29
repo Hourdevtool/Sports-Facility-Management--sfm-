@@ -2,23 +2,30 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
-  CalendarClock,
+  Banknote,
   Check,
   CheckCircle2,
+  ClipboardList,
   Clock,
+  ExternalLink,
   FileCheck2,
+  FileText,
   Image as ImageIcon,
+  Layers,
   MapPin,
   Maximize2,
+  Receipt,
   RefreshCw,
   RotateCcw,
   Send,
   ShieldCheck,
+  Upload,
   User,
+  Wrench,
   X,
 } from "lucide-react";
 
@@ -36,14 +43,13 @@ import { Button } from "@/app/components/ui/Button";
 import { Card } from "@/app/components/ui/Card";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
-import {
-  Progress,
-  ProgressIndicator,
-  ProgressTrack,
-} from "@/app/components/ui/progress";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import type { RepairSeverity, StaffRepairItemDTO } from "@/types/report";
+import type {
+  BudgetRequestStatus,
+  RepairSeverity,
+  StaffRepairItemDTO,
+} from "@/types/report";
 
 interface StaffMaintenanceDetailViewProps {
   readonly initialRepair: StaffRepairItemDTO;
@@ -61,11 +67,78 @@ const SEVERITY_OPTIONS: readonly {
   { value: "URGENT", label: "ด่วนมาก", hint: "เสี่ยงอันตราย/ใช้งานไม่ได้" },
 ];
 
+const BUDGET_STATUS_META: Readonly<
+  Record<
+    BudgetRequestStatus,
+    { readonly label: string; readonly badgeClass: string }
+  >
+> = {
+  PENDING: {
+    label: "รอพิจารณาอนุมัติ",
+    badgeClass: "border-indigo-200 bg-indigo-50 text-indigo-900",
+  },
+  APPROVED: {
+    label: "อนุมัติงบแล้ว",
+    badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-900",
+  },
+  REJECTED: {
+    label: "ถูกตีกลับ / ไม่อนุมัติ",
+    badgeClass: "border-red-200 bg-red-50 text-destructive",
+  },
+};
+
+const APPROVAL_TIER_MATRIX: readonly {
+  readonly tierLabel: string;
+  readonly rangeLabel: string;
+  readonly approver: string;
+  readonly minAmount: number;
+  readonly maxAmount: number;
+}[] = [
+  {
+    tierLabel: "ระดับที่ 1",
+    rangeLabel: "≤ 500 บาท",
+    approver: "ประธานชมรม (เหรัญญิกตรวจ ≤ 24 ชม.)",
+    minAmount: 0,
+    maxAmount: 500,
+  },
+  {
+    tierLabel: "ระดับที่ 2",
+    rangeLabel: "501 – 2,000 บาท",
+    approver: "ประธานชมรม",
+    minAmount: 500.01,
+    maxAmount: 2000,
+  },
+  {
+    tierLabel: "ระดับที่ 3",
+    rangeLabel: "2,001 – 5,000 บาท",
+    approver: "ประธานชมรม + กรรมการ 2 คน",
+    minAmount: 2000.01,
+    maxAmount: 5000,
+  },
+  {
+    tierLabel: "ระดับที่ 4",
+    rangeLabel: "> 5,000 บาท",
+    approver: "มติคณะกรรมการบริหาร",
+    minAmount: 5000.01,
+    maxAmount: Number.POSITIVE_INFINITY,
+  },
+];
+
+function getChevronClipPath(index: number, total: number): string {
+  if (index === 0) {
+    return "polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%)";
+  }
+  if (index === total - 1) {
+    return "polygon(0 0, 100% 0, 100% 100%, 0 100%, 14px 50%)";
+  }
+  return "polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%)";
+}
+
 export function StaffMaintenanceDetailView({
   initialRepair,
   backQuery = "",
 }: StaffMaintenanceDetailViewProps) {
-  // หน้ารายละเอียดงานซ่อมพร้อม shadcn Progress Indicator และฟอร์มประเมินความเสียหายส่งขออนุมัติงบ
+  // หน้ารายละเอียดงานซ่อมแบบครบข้อมูลพร้อม Chevron Stepper และแผงดำเนินการ
   const router = useRouter();
   const [repair, setRepair] = useState<StaffRepairItemDTO>(initialRepair);
 
@@ -89,9 +162,24 @@ export function StaffMaintenanceDetailView({
         : "",
   );
   const [actualCostError, setActualCostError] = useState<string | null>(null);
+  const [completionNote, setCompletionNote] = useState<string>(
+    initialRepair.completionNote ?? "",
+  );
+  const [completionFile, setCompletionFile] = useState<File | null>(null);
+  const [completionPreviewUrl, setCompletionPreviewUrl] = useState<
+    string | null
+  >(null);
+  const [completionFileError, setCompletionFileError] = useState<string | null>(
+    null,
+  );
+  const [isDraggingCompletionFile, setIsDraggingCompletionFile] =
+    useState(false);
+  const completionFileInputRef = useRef<HTMLInputElement>(null);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [isRefreshingDetail, setIsRefreshingDetail] = useState(false);
-  const [isImageExpanded, setIsImageExpanded] = useState(false);
+  const [expandedImageUrl, setExpandedImageUrl] = useState<string | null>(null);
 
   const statusMeta = REPAIR_STATUS_META[repair.status];
   const severityMeta = REPAIR_SEVERITY_META[repair.severityLevel];
@@ -123,6 +211,10 @@ export function StaffMaintenanceDetailView({
   const approvalTier =
     previewAmount !== null ? getApprovalTierByAmount(previewAmount) : null;
 
+  const budgetStatusMeta = repair.budgetRequestStatus
+    ? BUDGET_STATUS_META[repair.budgetRequestStatus]
+    : null;
+
   const isAssessmentDirty =
     canAssessAndRequest &&
     (severityLevel !== repair.severityLevel ||
@@ -149,6 +241,11 @@ export function StaffMaintenanceDetailView({
     parsedActualCost > repair.estimatedAmount
       ? Number((parsedActualCost - repair.estimatedAmount).toFixed(2))
       : 0;
+
+  const completedBudgetDelta =
+    repair.status === "COMPLETED" && repair.estimatedAmount !== null
+      ? Number((repair.actualCost - repair.estimatedAmount).toFixed(2))
+      : null;
 
   const handleBackNavigation = async (
     event: React.MouseEvent<HTMLAnchorElement>,
@@ -204,11 +301,58 @@ export function StaffMaintenanceDetailView({
     setEstimatedError(null);
   };
 
+  const handleCompletionFileSelect = (file: File | null) => {
+    // ตรวจสอบชนิดและขนาดไฟล์หลักฐานหลังซ่อม (PNG, JPG, WebP หรือ PDF ไม่เกิน 10MB)
+    setCompletionFileError(null);
+    if (!file) return;
+
+    const acceptedTypes = new Set([
+      "image/png",
+      "image/jpeg",
+      "image/jpg",
+      "image/webp",
+      "application/pdf",
+    ]);
+    if (!acceptedTypes.has(file.type)) {
+      setCompletionFileError(
+        "รองรับเฉพาะไฟล์ PNG, JPG, WebP หรือ PDF เท่านั้น",
+      );
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setCompletionFileError("ขนาดไฟล์ต้องไม่เกิน 10MB");
+      return;
+    }
+
+    if (completionPreviewUrl) {
+      URL.revokeObjectURL(completionPreviewUrl);
+    }
+
+    setCompletionFile(file);
+    setCompletionPreviewUrl(
+      file.type === "application/pdf" ? null : URL.createObjectURL(file),
+    );
+  };
+
+  const handleClearCompletionFile = () => {
+    // ล้างไฟล์หลักฐานหลังซ่อมที่เลือกไว้
+    if (completionPreviewUrl) {
+      URL.revokeObjectURL(completionPreviewUrl);
+    }
+    setCompletionFile(null);
+    setCompletionPreviewUrl(null);
+    setCompletionFileError(null);
+    if (completionFileInputRef.current) {
+      completionFileInputRef.current.value = "";
+    }
+  };
+
   const handleSubmitAssessment = async (
     event: React.FormEvent<HTMLFormElement>,
   ) => {
     // บันทึกผลการประเมินความเสียหายและสร้างคำขอใช้งบประมาณส่งให้คณะกรรมการพิจารณา
     event.preventDefault();
+    if (isSubmittingRef.current) return;
 
     const trimmed = estimatedAmountText.trim();
     const amount = Number(trimmed);
@@ -224,20 +368,21 @@ export function StaffMaintenanceDetailView({
       return;
     }
 
-    const tier = getApprovalTierByAmount(amount);
-    const confirmed = await notify.confirm({
-      title: "ยืนยันส่งผลประเมินและคำขอใช้งบประมาณ",
-      description: `วงเงินประมาณการ ${formatCurrencyTHB(amount)} (${tier.tierLabel}: ${tier.approver}) เรื่องจะถูกส่งให้เหรัญญิกตรวจงบและรออนุมัติตามระเบียบ`,
-      confirmText: "ส่งขออนุมัติงบประมาณ",
-      cancelText: "กลับไปตรวจสอบ",
-      tone: "primary",
-    });
-    if (!confirmed) return;
-
-    setEstimatedError(null);
-    setIsSubmitting(true);
-
+    isSubmittingRef.current = true;
     try {
+      const tier = getApprovalTierByAmount(amount);
+      const confirmed = await notify.confirm({
+        title: "ยืนยันส่งผลประเมินและคำขอใช้งบประมาณ",
+        description: `วงเงินประมาณการ ${formatCurrencyTHB(amount)} (${tier.tierLabel}: ${tier.approver}) เรื่องจะถูกส่งให้เหรัญญิกตรวจงบและรออนุมัติตามระเบียบ`,
+        confirmText: "ส่งขออนุมัติงบประมาณ",
+        cancelText: "กลับไปตรวจสอบ",
+        tone: "primary",
+      });
+      if (!confirmed) return;
+
+      setEstimatedError(null);
+      setIsSubmitting(true);
+
       const response = await fetch(
         `/api/staff/maintenance/${repair.repairId}`,
         {
@@ -274,6 +419,7 @@ export function StaffMaintenanceDetailView({
     } catch {
       notify.error("เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง");
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -281,8 +427,9 @@ export function StaffMaintenanceDetailView({
   const handleCompleteRepair = async (
     event: React.FormEvent<HTMLFormElement>,
   ) => {
-    // บันทึกค่าใช้จ่ายจริงและปิดงานซ่อมหลังได้รับอนุมัติงบประมาณแล้วเท่านั้น
+    // บันทึกค่าใช้จ่ายจริง เอกสารหลักฐาน และหมายเหตุปิดงานซ่อมหลังได้รับอนุมัติงบประมาณแล้ว
     event.preventDefault();
+    if (isSubmittingRef.current) return;
 
     const trimmed = actualCostText.trim();
     const cost = Number(trimmed);
@@ -296,29 +443,52 @@ export function StaffMaintenanceDetailView({
       return;
     }
 
-    const isOverApprovedBudget =
-      repair.estimatedAmount !== null && cost > repair.estimatedAmount;
-    const overDelta = isOverApprovedBudget
-      ? Number((cost - (repair.estimatedAmount ?? 0)).toFixed(2))
-      : 0;
-
-    const confirmed = await notify.confirm({
-      title: isOverApprovedBudget
-        ? "ยืนยันปิดงานซ่อม (ใช้จ่ายเกินวงเงินอนุมัติ)"
-        : "ยืนยันบันทึกซ่อมเสร็จสิ้น",
-      description: isOverApprovedBudget
-        ? `ค่าใช้จ่ายจริง ${formatCurrencyTHB(cost)} เกินวงเงินที่ได้รับอนุมัติ +${formatCurrencyTHB(overDelta)} กรุณาตรวจสอบความถูกต้องและแนบหลักฐานชี้แจงพร้อมใบเสร็จภายใน 7 วัน`
-        : `ค่าใช้จ่ายจริง ${formatCurrencyTHB(cost)} (อย่าลืมส่งภาพและใบเสร็จตัวจริงภายใน 7 วันตามระเบียบ)`,
-      confirmText: "ยืนยันปิดงานซ่อม",
-      cancelText: "ยกเลิก",
-      tone: isOverApprovedBudget ? "warning" : "primary",
-    });
-    if (!confirmed) return;
-
-    setActualCostError(null);
-    setIsSubmitting(true);
-
+    isSubmittingRef.current = true;
     try {
+      const isOverApprovedBudget =
+        repair.estimatedAmount !== null && cost > repair.estimatedAmount;
+      const overDelta = isOverApprovedBudget
+        ? Number((cost - (repair.estimatedAmount ?? 0)).toFixed(2))
+        : 0;
+
+      const confirmed = await notify.confirm({
+        title: isOverApprovedBudget
+          ? "ยืนยันปิดงานซ่อม (ใช้จ่ายเกินวงเงินอนุมัติ)"
+          : "ยืนยันบันทึกซ่อมเสร็จสิ้น",
+        description: isOverApprovedBudget
+          ? `ค่าใช้จ่ายจริง ${formatCurrencyTHB(cost)} เกินวงเงินที่ได้รับอนุมัติ +${formatCurrencyTHB(overDelta)} กรุณาตรวจสอบความถูกต้องและแนบหลักฐานชี้แจงพร้อมใบเสร็จ`
+          : `ค่าใช้จ่ายจริง ${formatCurrencyTHB(cost)}${completionFile ? " พร้อมแนบไฟล์หลักฐานเรียบร้อย" : " (สามารถแนบสลิป/ภาพถ่ายหลังซ่อมได้ในฟอร์มนี้)"}`,
+        confirmText: "ยืนยันปิดงานซ่อม",
+        cancelText: "ยกเลิก",
+        tone: isOverApprovedBudget ? "warning" : "primary",
+      });
+      if (!confirmed) return;
+
+      setActualCostError(null);
+      setIsSubmitting(true);
+
+      let uploadedDocsUrl: string | null = null;
+      if (completionFile) {
+        const formData = new FormData();
+        formData.append("file", completionFile);
+        const uploadRes = await fetch("/api/staff/maintenance/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const uploadBody = (await uploadRes.json().catch(() => null)) as {
+          readonly ok?: boolean;
+          readonly data?: { readonly fileUrl?: string };
+          readonly message?: string;
+        } | null;
+        if (!uploadRes.ok || !uploadBody?.ok || !uploadBody.data?.fileUrl) {
+          notify.error(
+            uploadBody?.message ?? "ไม่สามารถอัปโหลดไฟล์หลักฐานได้",
+          );
+          return;
+        }
+        uploadedDocsUrl = uploadBody.data.fileUrl;
+      }
+
       const response = await fetch(
         `/api/staff/maintenance/${repair.repairId}`,
         {
@@ -327,6 +497,8 @@ export function StaffMaintenanceDetailView({
           body: JSON.stringify({
             action: "complete_repair",
             actualCost: cost,
+            completionDocsUrl: uploadedDocsUrl,
+            completionNote: completionNote.trim() || null,
           }),
         },
       );
@@ -343,110 +515,350 @@ export function StaffMaintenanceDetailView({
       }
 
       setRepair(body.data);
+      handleClearCompletionFile();
       notify.success("บันทึกซ่อมเสร็จสิ้นเรียบร้อยแล้ว");
       router.refresh();
     } catch {
       notify.error("เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง");
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
-    <section aria-labelledby="maintenance-detail-heading" className="space-y-5">
-      {/* Top Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1.5">
-          <Link
-            href={backHref}
-            onClick={(event) => void handleBackNavigation(event)}
-            className="inline-flex items-center gap-1.5 font-secondary text-sm font-medium text-slate-600 transition-colors hover:text-brand-blue"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>กลับไปหน้ารายการแจ้งซ่อม</span>
-          </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
+    <section aria-labelledby="maintenance-detail-heading" className="space-y-4">
+      {/* Unified Command Header + 4-Column Telemetry Strip */}
+      <Card
+        variant="default"
+        size="full"
+        className="select-auto overflow-hidden rounded-[14px] border border-slate-200 bg-white p-0 shadow-none sm:p-0"
+      >
+        <div className="flex flex-col gap-3 border-b border-slate-200/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={backHref}
+                onClick={(event) => void handleBackNavigation(event)}
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-slate-200 bg-slate-50 px-2.5 py-1 font-secondary text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>กลับหน้ารายการแจ้งซ่อม</span>
+              </Link>
+              <span className="rounded-[6px] border border-slate-200 bg-slate-100 px-2 py-0.5 font-primary text-xs font-bold text-slate-700 tabular-nums">
+                รหัสงาน #{repair.repairId}
+              </span>
+              {repair.budgetRequestId ? (
+                <span className="rounded-[6px] border border-blue-200 bg-blue-50 px-2 py-0.5 font-primary text-xs font-bold text-brand-blue tabular-nums">
+                  คำของบ #{repair.budgetRequestId}
+                </span>
+              ) : null}
+            </div>
+
             <h1
               id="maintenance-detail-heading"
-              className="font-primary text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+              className="font-primary text-xl font-bold tracking-tight text-slate-950 sm:text-2xl"
             >
               {repair.title}
             </h1>
-            <span className="rounded-[6px] border border-slate-200 bg-slate-100 px-2 py-0.5 font-secondary text-xs font-semibold text-slate-700 tabular-nums">
-              #{repair.repairId}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center rounded-[8px] border px-2.5 py-1 font-secondary text-xs font-semibold",
+                severityMeta.badgeClass,
+              )}
+            >
+              ความเสียหาย: {severityMeta.label}
+            </span>
+            <span
+              className={cn(
+                "inline-flex items-center rounded-[8px] border px-2.5 py-1 font-secondary text-xs font-semibold",
+                progress.isRejected
+                  ? "border-red-200 bg-red-50 text-destructive"
+                  : statusMeta.badgeClass,
+              )}
+            >
+              {progress.isRejected ? "คำขอใช้งบถูกตีกลับ" : statusMeta.label}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="auto"
+              disabled={isRefreshingDetail}
+              onClick={() => void handleRefreshDetail()}
+              className="h-8 gap-1.5 rounded-[8px] border-slate-200 bg-white px-2.5 font-secondary text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw
+                className={cn(
+                  "h-3.5 w-3.5",
+                  isRefreshingDetail && "animate-spin",
+                )}
+                aria-hidden="true"
+              />
+              <span>รีเฟรช</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Dense 4-Column Telemetry Strip (All Fetched Data Visible at a Glance) */}
+        <dl className="grid grid-cols-1 divide-y divide-slate-200/80 bg-slate-50/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+          <div className="px-5 py-3.5 sm:px-6">
+            <dt className="flex items-center gap-1.5 font-secondary text-xs font-medium text-slate-500">
+              <MapPin
+                className="h-3.5 w-3.5 text-brand-blue"
+                aria-hidden="true"
+              />
+              <span>สนาม / ประเภทกีฬา</span>
+            </dt>
+            <dd className="mt-1 font-primary text-sm font-bold text-slate-900">
+              {repair.facilityName}
+            </dd>
+            <dd className="mt-0.5 font-secondary text-xs text-slate-500">
+              ชนิดกีฬา: {repair.sportType} (รหัสสนาม #{repair.facilityId})
+            </dd>
+          </div>
+
+          <div className="px-5 py-3.5 sm:px-6">
+            <dt className="flex items-center gap-1.5 font-secondary text-xs font-medium text-slate-500">
+              <User
+                className="h-3.5 w-3.5 text-brand-blue"
+                aria-hidden="true"
+              />
+              <span>ผู้แจ้งเรื่อง / วันที่รับแจ้ง</span>
+            </dt>
+            <dd className="mt-1 font-primary text-sm font-bold text-slate-900">
+              {repair.reporterName ?? "ผู้แจ้งไม่ระบุตัวตน"}
+            </dd>
+            <dd className="mt-0.5 font-secondary text-xs text-slate-500 tabular-nums">
+              {formatThaiDateTime(repair.createdAt)}
+            </dd>
+          </div>
+
+          <div className="px-5 py-3.5 sm:px-6">
+            <dt className="flex items-center gap-1.5 font-secondary text-xs font-medium text-slate-500">
+              <Banknote
+                className="h-3.5 w-3.5 text-brand-blue"
+                aria-hidden="true"
+              />
+              <span>วงเงินประมาณการ / คำของบ</span>
+            </dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-2 font-primary text-sm font-bold text-slate-900 tabular-nums">
+              <span>
+                {repair.estimatedAmount !== null
+                  ? formatCurrencyTHB(repair.estimatedAmount)
+                  : "ยังไม่ระบุงบประมาณ"}
+              </span>
+              {budgetStatusMeta ? (
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-[6px] border px-1.5 py-0.5 font-secondary text-[11px] font-semibold",
+                    budgetStatusMeta.badgeClass,
+                  )}
+                >
+                  {budgetStatusMeta.label}
+                </span>
+              ) : null}
+            </dd>
+            <dd className="mt-0.5 font-secondary text-xs text-slate-500 tabular-nums">
+              {repair.budgetApprovedDate
+                ? `อนุมัติเมื่อ ${formatThaiDateTime(repair.budgetApprovedDate)}`
+                : repair.budgetRequestId
+                  ? `เลขที่คำขอ #${repair.budgetRequestId}`
+                  : "ยังไม่สร้างคำขอใช้งบประมาณ"}
+            </dd>
+          </div>
+
+          <div className="px-5 py-3.5 sm:px-6">
+            <dt className="flex items-center gap-1.5 font-secondary text-xs font-medium text-slate-500">
+              <Receipt
+                className="h-3.5 w-3.5 text-brand-blue"
+                aria-hidden="true"
+              />
+              <span>ค่าใช้จ่ายจริง / การปิดงาน</span>
+            </dt>
+            <dd className="mt-1 font-primary text-sm font-bold text-slate-900 tabular-nums">
+              {repair.status === "COMPLETED" || repair.actualCost > 0
+                ? formatCurrencyTHB(repair.actualCost)
+                : "รอดำเนินการซ่อม"}
+            </dd>
+            <dd className="mt-0.5 font-secondary text-xs text-slate-500 tabular-nums">
+              {repair.completedAt
+                ? `ปิดงานเมื่อ ${formatThaiDateTime(repair.completedAt)}`
+                : "ต้องแนบภาพและใบเสร็จภายใน 7 วันหลังซ่อม"}
+            </dd>
+          </div>
+        </dl>
+      </Card>
+
+      {/* Chevron Stepper Workflow Progress Card */}
+      <Card
+        variant="default"
+        size="full"
+        className="select-auto space-y-4 rounded-[14px] border border-slate-200 bg-white p-5 shadow-none sm:p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={cn(
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]",
+                progress.isRejected
+                  ? "bg-red-50 text-destructive"
+                  : repair.status === "COMPLETED"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-blue-50 text-brand-blue",
+              )}
+            >
+              <Layers className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-primary text-sm font-bold text-slate-950">
+                ความคืบหน้าขั้นตอนการแจ้งซ่อมและขออนุมัติงบประมาณ
+              </h2>
+              <p
+                className={cn(
+                  "mt-0.5 font-secondary text-xs font-medium",
+                  progress.isRejected ? "text-destructive" : "text-slate-600",
+                )}
+              >
+                {progress.label}
+                {repair.budgetRequestId
+                  ? ` · เลขที่คำขอใช้งบ #${repair.budgetRequestId}`
+                  : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="rounded-full bg-slate-100 px-3 py-1 font-secondary text-xs font-semibold text-slate-700 tabular-nums">
+              ขั้นที่ {progress.currentStep} จาก {REPAIR_WORKFLOW_STEPS.length}
+            </span>
+            <span
+              className={cn(
+                "font-primary text-lg font-bold tabular-nums",
+                progress.isRejected
+                  ? "text-destructive"
+                  : repair.status === "COMPLETED"
+                    ? "text-emerald-700"
+                    : "text-navy-surface",
+              )}
+            >
+              {progress.percent}%
             </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center rounded-[6px] border px-2.5 py-1 font-secondary text-xs font-semibold",
-              severityMeta.badgeClass,
-            )}
-          >
-            ความเสียหาย: {severityMeta.label}
-          </span>
-          <span
-            className={cn(
-              "inline-flex items-center rounded-[6px] border px-2.5 py-1 font-secondary text-xs font-semibold",
-              progress.isRejected
-                ? "border-red-200 bg-red-50 text-destructive"
-                : statusMeta.badgeClass,
-            )}
-          >
-            {progress.isRejected ? "คำขอใช้งบถูกตีกลับ" : statusMeta.label}
-          </span>
-        </div>
-      </div>
-
-      {/* Workflow Progress Indicator (shadcn Progress) */}
-      <Card
-        variant="default"
-        size="full"
-        className="select-auto space-y-4 rounded-[8px] border-slate-200 p-4 shadow-none sm:p-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-primary text-sm font-bold text-slate-900">
-              ความคืบหน้าขั้นตอนการแจ้งซ่อมและขออนุมัติงบประมาณ
-            </h2>
-            <p
-              className={cn(
-                "mt-0.5 font-secondary text-xs font-medium",
-                progress.isRejected ? "text-destructive" : "text-slate-600",
-              )}
-            >
-              {progress.label}
-              {repair.budgetRequestId
-                ? ` · เลขที่คำขอใช้งบ #${repair.budgetRequestId}`
-                : ""}
-            </p>
-          </div>
-          <span className="font-primary text-sm font-bold text-navy-surface tabular-nums">
-            {progress.percent}%
-          </span>
-        </div>
-
-        <Progress
-          value={progress.percent}
+        {/* Desktop Interlocking Chevron Stepper (Matches Reference Image) */}
+        <div
+          role="progressbar"
           aria-label={`ความคืบหน้าการดำเนินงาน: ${progress.label}`}
-          className="gap-0"
+          aria-valuenow={progress.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="hidden md:block"
         >
-          <ProgressTrack className="h-2 bg-slate-100">
-            <ProgressIndicator
-              className={cn(
-                progress.isRejected
-                  ? "bg-destructive"
-                  : repair.status === "COMPLETED"
-                    ? "bg-emerald-600"
-                    : "bg-brand-blue",
-              )}
-            />
-          </ProgressTrack>
-        </Progress>
+          <ol className="flex w-full items-stretch overflow-hidden rounded-[12px] bg-white">
+            {REPAIR_WORKFLOW_STEPS.map((item, index) => {
+              const isCompleted = progress.currentStep > item.step;
+              const isCurrent = progress.currentStep === item.step;
+              const total = REPAIR_WORKFLOW_STEPS.length;
 
-        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+              return (
+                <li
+                  key={item.step}
+                  style={{
+                    clipPath: getChevronClipPath(index, total),
+                    zIndex: total - index,
+                  }}
+                  className={cn(
+                    "relative flex min-h-[54px] flex-1 items-center justify-center px-5 py-2.5 text-center transition-colors duration-200",
+                    index > 0 && "-ml-[11px]",
+                    isCompleted
+                      ? "bg-card text-white"
+                      : isCurrent
+                        ? progress.isRejected
+                          ? "bg-destructive text-white"
+                          : "bg-brand-blue text-white"
+                        : "bg-slate-100 text-slate-600",
+                  )}
+                >
+                  <div className="flex items-center justify-center gap-2 pl-2">
+                    <span
+                      className={cn(
+                        "flex size-5 shrink-0 items-center justify-center rounded-full font-primary text-xs font-bold tabular-nums",
+                        isCompleted
+                          ? "bg-white/20 text-white"
+                          : isCurrent
+                            ? "bg-white text-slate-900"
+                            : "bg-slate-200 text-slate-600",
+                      )}
+                    >
+                      {isCompleted ? (
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        item.step
+                      )}
+                    </span>
+                    <span className="font-primary text-xs font-bold leading-tight whitespace-nowrap lg:text-[13px]">
+                      {item.shortLabel}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+
+          {/* Step Sub-details Row Under Chevrons */}
+          <div className="mt-2.5 grid grid-cols-5 gap-2">
+            {REPAIR_WORKFLOW_STEPS.map((item) => {
+              const isCompleted = progress.currentStep > item.step;
+              const isCurrent = progress.currentStep === item.step;
+              return (
+                <div
+                  key={item.step}
+                  className={cn(
+                    "rounded-[8px] border px-2.5 py-2",
+                    isCurrent
+                      ? progress.isRejected
+                        ? "border-red-200 bg-red-50/70"
+                        : "border-brand-blue/30 bg-blue-50/60"
+                      : isCompleted
+                        ? "border-slate-200/80 bg-slate-50/80"
+                        : "border-slate-100 bg-slate-50/40",
+                  )}
+                >
+                  <p
+                    className={cn(
+                      "font-secondary text-[11px] font-semibold leading-snug",
+                      isCurrent
+                        ? progress.isRejected
+                          ? "text-destructive"
+                          : "text-brand-blue"
+                        : isCompleted
+                          ? "text-navy-surface"
+                          : "text-slate-400",
+                    )}
+                  >
+                    {isCompleted
+                      ? "เสร็จสิ้นแล้ว"
+                      : isCurrent
+                        ? progress.isRejected
+                          ? "ต้องแก้ไขใหม่"
+                          : "กำลังดำเนินการ"
+                        : "รอดำเนินการ"}
+                  </p>
+                  <p className="mt-0.5 font-secondary text-xs leading-snug text-slate-600">
+                    {item.detailLabel}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Mobile Compact Chevron Step List */}
+        <ol className="space-y-2 md:hidden">
           {REPAIR_WORKFLOW_STEPS.map((item) => {
             const isCompleted = progress.currentStep > item.step;
             const isCurrent = progress.currentStep === item.step;
@@ -454,48 +866,44 @@ export function StaffMaintenanceDetailView({
               <li
                 key={item.step}
                 className={cn(
-                  "flex items-start gap-2 rounded-[6px] border p-2.5",
-                  isCurrent
-                    ? progress.isRejected
-                      ? "border-red-200 bg-red-50/70"
-                      : "border-brand-blue/40 bg-blue-50/60"
-                    : isCompleted
-                      ? "border-emerald-200/80 bg-emerald-50/40"
-                      : "border-slate-100 bg-slate-50/60",
+                  "flex items-center gap-3 rounded-[10px] border px-3 py-2.5",
+                  isCompleted
+                    ? "border-card/20 bg-card text-white"
+                    : isCurrent
+                      ? progress.isRejected
+                        ? "border-destructive bg-destructive text-white"
+                        : "border-brand-blue bg-brand-blue text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700",
                 )}
               >
                 <span
                   className={cn(
-                    "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full font-primary text-xs font-bold tabular-nums",
+                    "flex size-6 shrink-0 items-center justify-center rounded-full font-primary text-xs font-bold tabular-nums",
                     isCompleted
-                      ? "bg-emerald-600 text-white"
+                      ? "bg-white/20 text-white"
                       : isCurrent
-                        ? progress.isRejected
-                          ? "bg-destructive text-white"
-                          : "bg-brand-blue text-white"
+                        ? "bg-white text-slate-900"
                         : "bg-slate-200 text-slate-600",
                   )}
                 >
                   {isCompleted ? (
-                    <Check className="h-3 w-3" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
                     item.step
                   )}
                 </span>
-                <div className="min-w-0">
-                  <p
-                    className={cn(
-                      "font-secondary text-xs font-semibold leading-tight",
-                      isCurrent
-                        ? "text-slate-900"
-                        : isCompleted
-                          ? "text-emerald-900"
-                          : "text-slate-500",
-                    )}
-                  >
+                <div className="min-w-0 flex-1">
+                  <p className="font-primary text-xs font-bold">
                     {item.shortLabel}
                   </p>
-                  <p className="mt-0.5 font-secondary text-xs leading-snug text-slate-500">
+                  <p
+                    className={cn(
+                      "font-secondary text-xs",
+                      isCompleted || isCurrent
+                        ? "text-white/85"
+                        : "text-slate-500",
+                    )}
+                  >
                     {item.detailLabel}
                   </p>
                 </div>
@@ -505,17 +913,33 @@ export function StaffMaintenanceDetailView({
         </ol>
       </Card>
 
-      {/* Two-Column Content */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left: Evidence Photo & Details */}
+      {/* Main 12-Column Dense Operational Workbench */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+        {/* Left Column (7 cols): Incident Details, Evidence, & Approval Rule Matrix */}
         <div className="space-y-5 lg:col-span-7">
+          {/* Incident Description & Evidence Card */}
           <Card
             variant="default"
             size="full"
-            className="select-auto overflow-hidden rounded-[8px] border-slate-200 p-0 shadow-none sm:p-0"
+            className="select-auto overflow-hidden rounded-[14px] border border-slate-200 bg-white p-0 shadow-none sm:p-0"
           >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5 sm:px-6">
+              <div className="flex items-center gap-2">
+                <ClipboardList
+                  className="h-4 w-4 text-brand-blue"
+                  aria-hidden="true"
+                />
+                <h2 className="font-primary text-base font-bold text-slate-950">
+                  รายละเอียดข้อขัดข้องและหลักฐานหน้างาน
+                </h2>
+              </div>
+              <span className="font-secondary text-xs font-medium text-slate-500 tabular-nums">
+                อัปเดตล่าสุด {formatThaiDateTime(repair.createdAt)}
+              </span>
+            </div>
+
             {repair.imageUrl ? (
-              <div className="relative aspect-[16/10] w-full border-b border-slate-200 bg-slate-100">
+              <div className="relative aspect-[16/9] w-full border-b border-slate-200 bg-slate-100">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={repair.imageUrl}
@@ -524,117 +948,157 @@ export function StaffMaintenanceDetailView({
                 />
                 <button
                   type="button"
-                  onClick={() => setIsImageExpanded(true)}
+                  onClick={() => setExpandedImageUrl(repair.imageUrl)}
                   aria-label="ขยายดูรูปถ่ายความเสียหายแบบเต็มภาพ"
-                  className="absolute right-3 bottom-3 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[6px] border border-slate-200 bg-white/95 px-3 font-secondary text-xs font-semibold text-slate-800 shadow-xs transition-colors hover:bg-white"
+                  className="absolute right-3 bottom-3 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-slate-200 bg-white/95 px-3 font-secondary text-xs font-semibold text-slate-800 shadow-xs transition-colors hover:bg-white"
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>ดูภาพเต็ม</span>
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2.5 border-b border-slate-100 bg-slate-50 px-5 py-3.5 text-slate-500">
-                <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="font-secondary text-xs font-medium">
-                  ผู้แจ้งไม่ได้แนบรูปถ่ายความเสียหาย
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-3 text-slate-600 sm:px-6">
+                <div className="flex items-center gap-2">
+                  <ImageIcon
+                    className="h-4 w-4 shrink-0 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <span className="font-secondary text-xs font-medium">
+                    ผู้แจ้งไม่ได้แนบรูปถ่ายความเสียหายประกอบ
+                  </span>
+                </div>
+                <span className="rounded-[6px] bg-slate-200/70 px-2 py-0.5 font-secondary text-[11px] font-medium text-slate-600">
+                  ไม่มีภาพแนบ
                 </span>
               </div>
             )}
 
-            <div className="space-y-5 p-5 sm:p-6">
-              <div className="grid grid-cols-1 gap-4 border-b border-slate-100 pb-5 sm:grid-cols-2">
-                <div className="flex items-start gap-2.5">
-                  <MapPin
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="font-secondary text-xs text-slate-500">
-                      สถานที่ / สนาม
-                    </p>
-                    <p className="font-secondary text-sm font-semibold text-slate-900">
-                      {repair.facilityName} ({repair.sportType})
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-2.5">
-                  <User
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="font-secondary text-xs text-slate-500">
-                      ผู้แจ้งเรื่อง
-                    </p>
-                    <p className="font-secondary text-sm font-semibold text-slate-900">
-                      {repair.reporterName ?? "ผู้แจ้งไม่ระบุตัวตน"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-2.5">
-                  <CalendarClock
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="font-secondary text-xs text-slate-500">
-                      วันที่แจ้งเรื่อง
-                    </p>
-                    <p className="font-secondary text-sm font-medium text-slate-900">
-                      {formatThaiDateTime(repair.createdAt)}
-                    </p>
-                  </div>
-                </div>
-
-                {repair.completedAt ? (
-                  <div className="flex items-start gap-2.5">
-                    <CheckCircle2
-                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <p className="font-secondary text-xs text-slate-500">
-                        วันที่ซ่อมเสร็จสิ้น
-                      </p>
-                      <p className="font-secondary text-sm font-medium text-slate-900">
-                        {formatThaiDateTime(repair.completedAt)}
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
+            <div className="space-y-4 p-5 sm:p-6">
               <div>
-                <h2 className="font-primary text-base font-bold text-slate-900">
-                  รายละเอียดข้อขัดข้อง
-                </h2>
-                <p className="mt-2 max-w-[70ch] whitespace-pre-line font-secondary text-sm leading-relaxed text-slate-700">
-                  {plainDescription || "-"}
-                </p>
+                <h3 className="font-primary text-xs font-bold tracking-wide text-slate-500 uppercase">
+                  คำอธิบายปัญหาที่ได้รับแจ้ง
+                </h3>
+                <div className="mt-2 rounded-[10px] border border-slate-200/80 bg-slate-50/70 p-4">
+                  <p className="max-w-[75ch] whitespace-pre-line font-secondary text-sm leading-relaxed text-slate-800">
+                    {plainDescription || "ไม่มีรายละเอียดเพิ่มเติม"}
+                  </p>
+                </div>
               </div>
+
+              {/* Structured Metadata Grid */}
+              <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
+                <div className="rounded-[10px] border border-slate-200/70 bg-white px-3.5 py-2.5">
+                  <p className="font-secondary text-xs text-slate-500">
+                    รหัสแจ้งซ่อม
+                  </p>
+                  <p className="mt-0.5 font-primary text-sm font-bold text-slate-900 tabular-nums">
+                    #{repair.repairId}
+                  </p>
+                </div>
+                <div className="rounded-[10px] border border-slate-200/70 bg-white px-3.5 py-2.5">
+                  <p className="font-secondary text-xs text-slate-500">
+                    เลขที่คำของบ
+                  </p>
+                  <p className="mt-0.5 font-primary text-sm font-bold text-slate-900 tabular-nums">
+                    {repair.budgetRequestId ? `#${repair.budgetRequestId}` : "-"}
+                  </p>
+                </div>
+                <div className="col-span-2 rounded-[10px] border border-slate-200/70 bg-white px-3.5 py-2.5 sm:col-span-1">
+                  <p className="font-secondary text-xs text-slate-500">
+                    สถานะคำของบ
+                  </p>
+                  <p className="mt-0.5 font-primary text-sm font-bold text-slate-900">
+                    {budgetStatusMeta ? budgetStatusMeta.label : "ยังไม่ยื่นขอ"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          {/* 4-Tier Approval Reference Matrix (Always Visible for Operational Clarity) */}
+          <Card
+            variant="default"
+            size="full"
+            className="select-auto overflow-hidden rounded-[14px] border border-slate-200 bg-white p-0 shadow-none sm:p-0"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-5 py-3.5 sm:px-6">
+              <div className="flex items-center gap-2">
+                <ShieldCheck
+                  className="h-4 w-4 text-brand-blue"
+                  aria-hidden="true"
+                />
+                <h2 className="font-primary text-sm font-bold text-slate-950">
+                  ตารางเกณฑ์อำนาจอนุมัติงบซ่อมบำรุง 4 ระดับ (ระเบียบข้อ 11)
+                </h2>
+              </div>
+              {approvalTier ? (
+                <span className="rounded-full bg-brand-blue/10 px-2.5 py-0.5 font-secondary text-xs font-semibold text-brand-blue">
+                  ตรงกับ{approvalTier.tierLabel}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {APPROVAL_TIER_MATRIX.map((row) => {
+                const isMatchedTier =
+                  previewAmount !== null &&
+                  previewAmount >= row.minAmount &&
+                  previewAmount <= row.maxAmount;
+                return (
+                  <div
+                    key={row.tierLabel}
+                    className={cn(
+                      "flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6",
+                      isMatchedTier ? "bg-blue-50/70" : "bg-white",
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={cn(
+                          "inline-flex min-w-[68px] items-center justify-center rounded-[6px] px-2 py-0.5 font-primary text-xs font-bold",
+                          isMatchedTier
+                            ? "bg-brand-blue text-white"
+                            : "bg-slate-100 text-slate-700",
+                        )}
+                      >
+                        {row.tierLabel}
+                      </span>
+                      <span className="font-primary text-xs font-bold text-slate-900 tabular-nums">
+                        {row.rangeLabel}
+                      </span>
+                    </div>
+                    <p className="font-secondary text-xs text-slate-600 sm:text-right">
+                      {row.approver}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </Card>
         </div>
 
-        {/* Right: Assessment / Approval Tracking / Completion Panel */}
-        <div className="lg:col-span-5">
+        {/* Right Column (5 cols): Sticky Action Workbench */}
+        <div className="lg:sticky lg:top-6 lg:col-span-5">
           {canAssessAndRequest ? (
             <Card
               variant="default"
               size="full"
-              className="select-auto rounded-[8px] border-slate-200 p-5 shadow-none sm:p-6"
+              className="select-auto rounded-[14px] border border-slate-200 bg-white p-5 shadow-none sm:p-6"
             >
               <form noValidate onSubmit={handleSubmitAssessment}>
                 <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div>
-                    <h2 className="font-primary text-lg font-bold text-slate-900">
-                      ประเมินความเสียหายและขอใช้งบประมาณ
-                    </h2>
-                    <p className="mt-1 font-secondary text-xs text-slate-600">
-                      เจ้าหน้าที่ประเมินระดับความเสียหายและประมาณการงบ เพื่อส่งให้คณะกรรมการบริหารอนุมัติก่อนดำเนินการซ่อม
-                    </p>
+                  <div className="flex items-start gap-2.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-yellow/25 text-gold-900">
+                      <Wrench className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 className="font-primary text-base font-bold text-slate-950">
+                        ประเมินความเสียหายและขอใช้งบประมาณ
+                      </h2>
+                      <p className="mt-0.5 font-secondary text-xs text-slate-600">
+                        ระบุระดับความเสียหายและวงเงินประมาณการเพื่อส่งขออนุมัติ
+                      </p>
+                    </div>
                   </div>
                   {isAssessmentDirty ? (
                     <span className="shrink-0 rounded-[6px] border border-amber-200 bg-amber-50 px-2 py-0.5 font-secondary text-xs font-semibold text-amber-900">
@@ -646,7 +1110,7 @@ export function StaffMaintenanceDetailView({
                 {progress.isRejected ? (
                   <div
                     role="alert"
-                    className="mt-4 flex items-start gap-2.5 rounded-[6px] border border-red-200 bg-red-50 p-3 text-destructive"
+                    className="mt-4 flex items-start gap-2.5 rounded-[10px] border border-red-200 bg-red-50 p-3 text-destructive"
                   >
                     <AlertTriangle
                       className="mt-0.5 h-4 w-4 shrink-0"
@@ -681,13 +1145,13 @@ export function StaffMaintenanceDetailView({
                             aria-pressed={isSelected}
                             onClick={() => setSeverityLevel(option.value)}
                             className={cn(
-                              "flex cursor-pointer flex-col items-start rounded-[6px] border p-2.5 text-left transition-colors",
+                              "flex cursor-pointer flex-col items-start rounded-[10px] border p-2.5 text-left transition-colors",
                               isSelected
-                                ? "border-navy-surface bg-navy-surface text-white"
+                                ? "border-card bg-card text-white"
                                 : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50",
                             )}
                           >
-                            <span className="font-secondary text-xs font-semibold">
+                            <span className="font-primary text-xs font-bold">
                               {option.label}
                             </span>
                             <span
@@ -732,7 +1196,7 @@ export function StaffMaintenanceDetailView({
                       }}
                       onWheel={(event) => event.currentTarget.blur()}
                       placeholder="เช่น 1500"
-                      className="rounded-[6px] border-slate-300 bg-white tabular-nums"
+                      className="rounded-[10px] border-slate-300 bg-white tabular-nums"
                     />
                     {estimatedError ? (
                       <p
@@ -747,20 +1211,20 @@ export function StaffMaintenanceDetailView({
 
                   {/* Live 4-Tier Approval Rule Box */}
                   {approvalTier ? (
-                    <div className="space-y-2 rounded-[6px] border border-slate-200 bg-slate-50 p-3.5">
+                    <div className="space-y-2 rounded-[10px] border border-blue-200/80 bg-blue-50/50 p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-primary text-xs font-bold text-navy-surface">
+                        <span className="inline-flex items-center gap-1.5 font-primary text-xs font-bold text-card">
                           <ShieldCheck
                             className="h-4 w-4 text-brand-blue"
                             aria-hidden="true"
                           />
-                          เกณฑ์อำนาจอนุมัติตามระเบียบ ({approvalTier.tierLabel})
+                          เกณฑ์อนุมัติที่ใช้ ({approvalTier.tierLabel})
                         </span>
                         <span className="font-secondary text-xs font-semibold text-slate-700">
                           {approvalTier.rangeLabel}
                         </span>
                       </div>
-                      <dl className="space-y-1.5 border-t border-slate-200/80 pt-2 font-secondary text-xs">
+                      <dl className="space-y-1.5 border-t border-blue-200/60 pt-2 font-secondary text-xs">
                         <div>
                           <dt className="text-slate-500">
                             ขั้นตรวจสอบก่อนอนุมัติ:
@@ -773,7 +1237,7 @@ export function StaffMaintenanceDetailView({
                           <dt className="text-slate-500">
                             ผู้มีอำนาจอนุมัติ (ข้อ 11):
                           </dt>
-                          <dd className="font-semibold text-navy-surface">
+                          <dd className="font-semibold text-card">
                             {approvalTier.approver}
                           </dd>
                         </div>
@@ -788,7 +1252,7 @@ export function StaffMaintenanceDetailView({
                       </dl>
                     </div>
                   ) : (
-                    <p className="rounded-[6px] border border-dashed border-slate-200 bg-slate-50/70 p-3 font-secondary text-xs text-slate-600">
+                    <p className="rounded-[10px] border border-dashed border-slate-200 bg-slate-50/70 p-3 font-secondary text-xs text-slate-600">
                       กรอกวงเงินประมาณการเพื่อให้ระบบแสดงเกณฑ์ผู้มีอำนาจอนุมัติ 4 ระดับ (ข้อ 11) และหลักฐานที่ต้องแนบอัตโนมัติ
                     </p>
                   )}
@@ -801,7 +1265,7 @@ export function StaffMaintenanceDetailView({
                         size="auto"
                         disabled={isSubmitting}
                         onClick={handleResetAssessment}
-                        className="h-11 gap-1.5 rounded-[6px] border-slate-300 bg-white px-3.5 font-secondary text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        className="h-11 gap-1.5 rounded-[10px] border-slate-300 bg-white px-3.5 font-secondary text-sm font-medium text-slate-700 hover:bg-slate-50"
                       >
                         <RotateCcw className="h-4 w-4" aria-hidden="true" />
                         <span>คืนค่าเดิม</span>
@@ -813,7 +1277,7 @@ export function StaffMaintenanceDetailView({
                       variant="primary"
                       size="full"
                       disabled={isSubmitting}
-                      className="h-11 flex-1 gap-2 rounded-[6px] bg-brand-yellow font-primary text-sm font-bold text-slate-900 shadow-none hover:bg-brand-yellow/90 disabled:opacity-50"
+                      className="h-11 flex-1 gap-2 rounded-[10px] bg-brand-yellow font-primary text-sm font-bold text-slate-950 shadow-none hover:bg-brand-yellow/90 disabled:opacity-50"
                     >
                       <Send className="h-4 w-4" aria-hidden="true" />
                       <span>
@@ -830,27 +1294,27 @@ export function StaffMaintenanceDetailView({
             <Card
               variant="default"
               size="full"
-              className="select-auto space-y-4 rounded-[8px] border-slate-200 p-5 shadow-none sm:p-6"
+              className="select-auto space-y-4 rounded-[14px] border border-slate-200 bg-white p-5 shadow-none sm:p-6"
             >
               <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-indigo-50 text-indigo-700">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-indigo-50 text-indigo-700">
                   <Clock className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="font-primary text-lg font-bold text-slate-900">
+                  <h2 className="font-primary text-base font-bold text-slate-950">
                     รอพิจารณาอนุมัติงบประมาณ
                   </h2>
-                  <p className="mt-1 font-secondary text-xs leading-relaxed text-slate-600">
-                    ส่งคำขอใช้งบประมาณเลขที่ #{repair.budgetRequestId ?? "-"} เรียบร้อยแล้ว อยู่ระหว่างรอเหรัญญิกตรวจงบและผู้มีอำนาจอนุมัติตามระเบียบ
+                  <p className="mt-0.5 font-secondary text-xs leading-relaxed text-slate-600">
+                    ส่งคำขอใช้งบประมาณเลขที่ #{repair.budgetRequestId ?? "-"} แล้ว อยู่ระหว่างรอเหรัญญิกตรวจงบและผู้มีอำนาจอนุมัติ
                   </p>
                 </div>
               </div>
 
               {repair.estimatedAmount !== null && approvalTier ? (
-                <div className="space-y-2.5 rounded-[6px] border border-slate-200 bg-slate-50 p-4 font-secondary text-xs">
+                <div className="space-y-2.5 rounded-[10px] border border-slate-200 bg-slate-50 p-4 font-secondary text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">วงเงินที่ขออนุมัติ</span>
-                    <span className="font-primary text-base font-bold text-slate-900 tabular-nums">
+                    <span className="font-primary text-base font-bold text-slate-950 tabular-nums">
                       {formatCurrencyTHB(repair.estimatedAmount)}
                     </span>
                   </div>
@@ -862,7 +1326,7 @@ export function StaffMaintenanceDetailView({
                   </div>
                   <div>
                     <p className="text-slate-500">ผู้มีอำนาจอนุมัติ (ข้อ 11)</p>
-                    <p className="font-semibold text-navy-surface">
+                    <p className="font-semibold text-card">
                       {approvalTier.approver}
                     </p>
                   </div>
@@ -881,7 +1345,7 @@ export function StaffMaintenanceDetailView({
                 size="full"
                 disabled={isRefreshingDetail}
                 onClick={() => void handleRefreshDetail()}
-                className="h-10 gap-2 rounded-[6px] border-slate-300 bg-white font-secondary text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="h-10 gap-2 rounded-[10px] border-slate-300 bg-white font-secondary text-xs font-semibold text-slate-800 hover:bg-slate-50"
               >
                 <RefreshCw
                   className={cn(
@@ -901,11 +1365,11 @@ export function StaffMaintenanceDetailView({
             <Card
               variant="default"
               size="full"
-              className="select-auto rounded-[8px] border-slate-200 p-5 shadow-none sm:p-6"
+              className="select-auto rounded-[14px] border border-slate-200 bg-white p-5 shadow-none sm:p-6"
             >
               <form noValidate onSubmit={handleCompleteRepair}>
                 <div className="border-b border-slate-100 pb-4">
-                  <h2 className="font-primary text-lg font-bold text-slate-900">
+                  <h2 className="font-primary text-base font-bold text-slate-950">
                     บันทึกผลการซ่อมแซม (อนุมัติงบแล้ว)
                   </h2>
                   <p className="mt-1 font-secondary text-xs text-slate-600">
@@ -915,13 +1379,134 @@ export function StaffMaintenanceDetailView({
 
                 <div className="mt-5 space-y-4">
                   {repair.estimatedAmount !== null ? (
-                    <div className="flex items-center justify-between rounded-[6px] border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 font-secondary text-xs">
-                      <span className="text-slate-700">วงเงินที่ได้รับอนุมัติ</span>
-                      <span className="font-primary text-sm font-bold text-brand-blue tabular-nums">
-                        {formatCurrencyTHB(repair.estimatedAmount)}
-                      </span>
+                    <div className="space-y-1.5 rounded-[10px] border border-blue-200 bg-blue-50/60 px-3.5 py-3 font-secondary text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-700">
+                          วงเงินที่ได้รับอนุมัติ
+                        </span>
+                        <span className="font-primary text-sm font-bold text-brand-blue tabular-nums">
+                          {formatCurrencyTHB(repair.estimatedAmount)}
+                        </span>
+                      </div>
+                      {repair.budgetApprovedDate ? (
+                        <div className="flex items-center justify-between text-slate-500">
+                          <span>วันที่อนุมัติ</span>
+                          <span className="tabular-nums">
+                            {formatThaiDateTime(repair.budgetApprovedDate)}
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
+
+                  <div className="space-y-2">
+                    <span className="font-secondary text-sm font-medium text-slate-800">
+                      แนบหลักฐานหลังซ่อม / สลิป / ใบเสร็จ
+                    </span>
+                    <input
+                      ref={completionFileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
+                      className="sr-only"
+                      aria-label="เลือกไฟล์หลักฐานหลังซ่อม สลิป หรือใบเสร็จ"
+                      onChange={(event) =>
+                        handleCompletionFileSelect(
+                          event.target.files?.[0] ?? null,
+                        )
+                      }
+                    />
+
+                    {!completionFile ? (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => completionFileInputRef.current?.click()}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            completionFileInputRef.current?.click();
+                          }
+                        }}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          setIsDraggingCompletionFile(true);
+                        }}
+                        onDragLeave={(event) => {
+                          event.preventDefault();
+                          setIsDraggingCompletionFile(false);
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          setIsDraggingCompletionFile(false);
+                          handleCompletionFileSelect(
+                            event.dataTransfer.files[0] ?? null,
+                          );
+                        }}
+                        className={cn(
+                          "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[12px] border-2 border-dashed px-4 py-6 text-center transition-colors",
+                          isDraggingCompletionFile
+                            ? "border-brand-blue bg-blue-100/70"
+                            : "border-brand-blue/45 bg-blue-50/70 hover:border-brand-blue hover:bg-blue-50",
+                        )}
+                      >
+                        <Upload
+                          className="h-5 w-5 text-brand-blue"
+                          aria-hidden="true"
+                        />
+                        <p className="font-primary text-xs font-bold text-brand-blue">
+                          อัปโหลดภาพถ่ายหลังซ่อม / สลิป / ใบเสร็จ
+                        </p>
+                        <p className="font-secondary text-[11px] text-slate-500">
+                          PNG, JPG, WebP หรือ PDF (ไม่เกิน 10MB)
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3 rounded-[10px] border border-slate-200 bg-slate-50 p-2.5">
+                        <div className="flex min-w-0 items-center gap-3">
+                          {completionPreviewUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={completionPreviewUrl}
+                              alt="ตัวอย่างหลักฐานหลังซ่อม"
+                              className="h-12 w-12 shrink-0 rounded-[8px] border border-slate-200 object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] border border-red-200 bg-red-50 text-destructive">
+                              <FileText
+                                className="h-5 w-5"
+                                aria-hidden="true"
+                              />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-secondary text-xs font-semibold text-slate-900">
+                              {completionFile.name}
+                            </p>
+                            <p className="font-secondary text-[11px] text-slate-500 tabular-nums">
+                              {(completionFile.size / 1024).toFixed(0)} KB
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleClearCompletionFile}
+                          aria-label="ลบไฟล์หลักฐานที่เลือก"
+                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-slate-500 hover:bg-slate-200/70 hover:text-slate-900"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+
+                    {completionFileError ? (
+                      <p
+                        role="alert"
+                        className="font-secondary text-xs text-destructive"
+                      >
+                        {completionFileError}
+                      </p>
+                    ) : null}
+                  </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="repair-actual-cost">
@@ -947,7 +1532,7 @@ export function StaffMaintenanceDetailView({
                       }}
                       onWheel={(event) => event.currentTarget.blur()}
                       placeholder="0.00"
-                      className="rounded-[6px] border-slate-300 bg-white tabular-nums"
+                      className="rounded-[10px] border-slate-300 bg-white tabular-nums"
                     />
                     {actualCostError ? (
                       <p
@@ -961,7 +1546,7 @@ export function StaffMaintenanceDetailView({
                     {overBudgetDelta > 0 ? (
                       <div
                         role="alert"
-                        className="flex items-start gap-2 rounded-[6px] border border-amber-300 bg-amber-50 p-3 text-amber-950"
+                        className="flex items-start gap-2 rounded-[10px] border border-amber-300 bg-amber-50 p-3 text-amber-950"
                       >
                         <AlertTriangle
                           className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
@@ -978,16 +1563,32 @@ export function StaffMaintenanceDetailView({
                     ) : null}
                   </div>
 
+                  <div className="space-y-2">
+                    <Label htmlFor="repair-completion-note">
+                      หมายเหตุ / ข้อมูลการปิดงานบำรุงรักษา
+                    </Label>
+                    <textarea
+                      id="repair-completion-note"
+                      name="completionNote"
+                      rows={3}
+                      maxLength={2000}
+                      value={completionNote}
+                      onChange={(event) => setCompletionNote(event.target.value)}
+                      placeholder="ระบุงานที่ดำเนินการ วัสดุที่ใช้ เลขที่ใบเสร็จ หรือผู้รับผิดชอบ"
+                      className="w-full resize-y rounded-[10px] border border-slate-300 bg-white px-3.5 py-2.5 font-secondary text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 focus:outline-none"
+                    />
+                  </div>
+
                   <Button
                     type="submit"
                     variant="primary"
                     size="full"
                     disabled={isSubmitting}
-                    className="h-11 gap-2 rounded-[6px] bg-brand-yellow font-primary text-sm font-bold text-slate-900 shadow-none hover:bg-brand-yellow/90 disabled:opacity-50"
+                    className="h-11 gap-2 rounded-[10px] bg-brand-yellow font-primary text-sm font-bold text-slate-950 shadow-none hover:bg-brand-yellow/90 disabled:opacity-50"
                   >
                     <FileCheck2 className="h-4 w-4" aria-hidden="true" />
                     <span>
-                      {isSubmitting ? "กำลังบันทึก..." : "บันทึกซ่อมเสร็จสิ้น"}
+                      {isSubmitting ? "กำลังบันทึก..." : "บันทึกปิดงานซ่อม"}
                     </span>
                   </Button>
                 </div>
@@ -997,14 +1598,14 @@ export function StaffMaintenanceDetailView({
             <Card
               variant="default"
               size="full"
-              className="select-auto space-y-4 rounded-[8px] border-emerald-200 bg-emerald-50/40 p-5 shadow-none sm:p-6"
+              className="select-auto space-y-4 rounded-[14px] border border-emerald-200 bg-emerald-50/40 p-5 shadow-none sm:p-6"
             >
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-emerald-100 text-emerald-700">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-emerald-100 text-emerald-700">
                   <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="font-primary text-lg font-bold text-emerald-950">
+                  <h2 className="font-primary text-base font-bold text-emerald-950">
                     ดำเนินการซ่อมเสร็จสิ้นแล้ว
                   </h2>
                   <p className="mt-1 font-secondary text-xs text-emerald-900/80">
@@ -1013,53 +1614,145 @@ export function StaffMaintenanceDetailView({
                 </div>
               </div>
 
-              <div className="space-y-2 rounded-[6px] border border-emerald-200/80 bg-white p-3.5 font-secondary text-xs">
+              <div className="space-y-2.5 rounded-[10px] border border-emerald-200/80 bg-white p-4 font-secondary text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">วงเงินที่ได้รับอนุมัติ</span>
+                  <span className="font-primary text-sm font-semibold text-slate-700 tabular-nums">
+                    {repair.estimatedAmount !== null
+                      ? formatCurrencyTHB(repair.estimatedAmount)
+                      : "-"}
+                  </span>
+                </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">ค่าใช้จ่ายจริง</span>
-                  <span className="font-primary text-sm font-bold text-slate-900 tabular-nums">
+                  <span className="font-primary text-sm font-bold text-slate-950 tabular-nums">
                     {formatCurrencyTHB(repair.actualCost)}
                   </span>
                 </div>
+                {completedBudgetDelta !== null ? (
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-2">
+                    <span className="text-slate-500">ส่วนต่างงบประมาณ</span>
+                    <span
+                      className={cn(
+                        "font-primary text-xs font-bold tabular-nums",
+                        completedBudgetDelta > 0
+                          ? "text-amber-700"
+                          : "text-emerald-700",
+                      )}
+                    >
+                      {completedBudgetDelta > 0
+                        ? `เกินงบ +${formatCurrencyTHB(completedBudgetDelta)}`
+                        : completedBudgetDelta < 0
+                          ? `ประหยัดงบ ${formatCurrencyTHB(Math.abs(completedBudgetDelta))}`
+                          : "ตรงตามงบที่อนุมัติ"}
+                    </span>
+                  </div>
+                ) : null}
+                {repair.budgetApprovedDate ? (
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-2">
+                    <span className="text-slate-500">วันที่อนุมัติงบ</span>
+                    <span className="font-medium text-slate-900 tabular-nums">
+                      {formatThaiDateTime(repair.budgetApprovedDate)}
+                    </span>
+                  </div>
+                ) : null}
                 {repair.completedAt ? (
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">วันที่ปิดงาน</span>
-                    <span className="font-medium text-slate-900">
+                    <span className="font-medium text-slate-900 tabular-nums">
                       {formatThaiDateTime(repair.completedAt)}
                     </span>
                   </div>
                 ) : null}
               </div>
+
+              {repair.completionNote ? (
+                <div className="rounded-[10px] border border-emerald-200/80 bg-white p-3.5">
+                  <p className="font-primary text-xs font-bold text-slate-700">
+                    หมายเหตุการปิดงาน
+                  </p>
+                  <p className="mt-1 whitespace-pre-line font-secondary text-xs leading-relaxed text-slate-700">
+                    {repair.completionNote}
+                  </p>
+                </div>
+              ) : null}
+
+              {repair.completionDocsUrl ? (
+                <div className="rounded-[10px] border border-emerald-200/80 bg-white p-3.5">
+                  <p className="mb-2 font-primary text-xs font-bold text-slate-700">
+                    หลักฐานหลังซ่อม / สลิป / ใบเสร็จที่แนบ
+                  </p>
+                  {repair.completionDocsUrl.toLowerCase().endsWith(".pdf") ? (
+                    <a
+                      href={repair.completionDocsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-[8px] border border-slate-200 bg-slate-50 px-3 py-2 font-secondary text-xs font-semibold text-brand-blue hover:bg-blue-50"
+                    >
+                      <FileText className="h-4 w-4" aria-hidden="true" />
+                      <span>เปิดดูไฟล์ PDF หลักฐาน</span>
+                      <ExternalLink
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  ) : (
+                    <div className="relative overflow-hidden rounded-[8px] border border-slate-200 bg-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={repair.completionDocsUrl}
+                        alt="หลักฐานหลังซ่อม"
+                        className="max-h-48 w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedImageUrl(repair.completionDocsUrl)
+                        }
+                        aria-label="ขยายดูภาพหลักฐานหลังซ่อม"
+                        className="absolute right-2 bottom-2 inline-flex h-8 cursor-pointer items-center gap-1 rounded-[6px] border border-slate-200 bg-white/95 px-2.5 font-secondary text-xs font-semibold text-slate-800 shadow-xs hover:bg-white"
+                      >
+                        <Maximize2
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        <span>ดูภาพเต็ม</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </Card>
           )}
         </div>
       </div>
 
       {/* Full Image Viewer Modal */}
-      {isImageExpanded && repair.imageUrl ? (
+      {expandedImageUrl ? (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="รูปถ่ายสภาพความเสียหายขนาดเต็ม"
-          onClick={() => setIsImageExpanded(false)}
+          aria-label="รูปถ่ายหลักฐานขนาดเต็ม"
+          onClick={() => setExpandedImageUrl(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-[8px] bg-white p-2"
+            className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-[12px] bg-white p-2"
           >
             <button
               type="button"
-              onClick={() => setIsImageExpanded(false)}
+              onClick={() => setExpandedImageUrl(null)}
               aria-label="ปิดหน้าต่างดูภาพเต็ม"
-              className="absolute top-3 right-3 inline-flex size-9 cursor-pointer items-center justify-center rounded-[6px] bg-slate-900/80 text-white hover:bg-slate-900"
+              className="absolute top-3 right-3 inline-flex size-9 cursor-pointer items-center justify-center rounded-[8px] bg-slate-900/80 text-white hover:bg-slate-900"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={repair.imageUrl}
+              src={expandedImageUrl}
               alt={repair.title}
-              className="max-h-[84vh] w-auto rounded-[6px] object-contain"
+              className="max-h-[84vh] w-auto rounded-[8px] object-contain"
             />
           </div>
         </div>

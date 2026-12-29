@@ -15,9 +15,14 @@ interface ReportWorkspaceProps {
   readonly facilities: readonly PublicFacilityOptionDTO[];
 }
 
-interface ApiResponseEnvelope {
+interface ApiResponseEnvelope<T = unknown> {
   readonly ok?: boolean;
+  readonly data?: T;
   readonly message?: string;
+}
+
+interface UploadReportImageResponse {
+  readonly imageUrl: string;
 }
 
 type AuthCheckStatus = "checking" | "authenticated" | "unauthenticated";
@@ -74,14 +79,45 @@ export function ReportWorkspace({ facilities }: ReportWorkspaceProps) {
     });
   };
 
+  const uploadReportImage = async (file: File): Promise<string | null> => {
+    // อัปโหลดไฟล์รูปภาพประกอบการแจ้งปัญหาไปยัง POST /api/reports/upload
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const uploadRes = await fetch("/api/reports/upload", {
+      method: "POST",
+      body: formData,
+    });
+
+    const uploadBody = (await uploadRes.json().catch(() => null)) as
+      | ApiResponseEnvelope<UploadReportImageResponse>
+      | null;
+
+    if (!uploadRes.ok || !uploadBody?.ok || !uploadBody.data?.imageUrl) {
+      notify.error(
+        uploadBody?.message ?? "ไม่สามารถอัปโหลดรูปภาพได้ กรุณาลองใหม่อีกครั้ง",
+      );
+      return null;
+    }
+
+    return uploadBody.data.imageUrl;
+  };
+
   const submitReportToApi = async (
     payload: ReportFormSubmitPayload,
     confirmAnonymous: boolean,
+    preUploadedImageUrl?: string | null,
   ): Promise<boolean> => {
-    // ส่งข้อมูลแจ้งปัญหาไปยัง POST /api/reports
+    // ส่งข้อมูลแจ้งปัญหาไปยัง POST /api/reports พร้อมอัปโหลดรูปภาพถ้ามี
     setIsSubmitting(true);
 
     try {
+      let imageUrl: string | null = preUploadedImageUrl ?? null;
+      if (payload.file && !imageUrl) {
+        imageUrl = await uploadReportImage(payload.file);
+        if (!imageUrl) return false;
+      }
+
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: {
@@ -91,6 +127,7 @@ export function ReportWorkspace({ facilities }: ReportWorkspaceProps) {
           facilityId: payload.facilityId,
           title: payload.title,
           description: payload.description,
+          imageUrl,
           confirmAnonymous,
         }),
       });
@@ -103,7 +140,7 @@ export function ReportWorkspace({ facilities }: ReportWorkspaceProps) {
         setAuthStatus("unauthenticated");
         const confirmed = await confirmAnonymousSubmit();
         if (!confirmed) return false;
-        return submitReportToApi(payload, true);
+        return submitReportToApi(payload, true, imageUrl);
       }
 
       if (!response.ok || !body?.ok) {

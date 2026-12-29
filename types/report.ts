@@ -37,6 +37,8 @@ export interface StaffRepairItemDTO {
   readonly status: RepairStatus;
   readonly actualCost: number;
   readonly imageUrl: string | null;
+  readonly completionDocsUrl: string | null;
+  readonly completionNote: string | null;
   readonly reporterName: string | null;
   readonly budgetRequestId: number | null;
   readonly budgetRequestStatus: BudgetRequestStatus | null;
@@ -69,4 +71,6 @@ export interface AssessStaffRepairInput {
 export interface CompleteStaffRepairInput {
   readonly action: "complete_repair";
   readonly actualCost: number;
+  readonly completionDocsUrl?: string | null;
+  readonly completionNote?: string | null;
 }
