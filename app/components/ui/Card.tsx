@@ -1,4 +1,5 @@
 import React from "react";
+import { cn } from "@/lib/utils";
 import {
   CardProps,
   StatCardProps,
@@ -111,7 +112,13 @@ export function Card({
   // แสดงการ์ดพื้นฐานพร้อมจัดสไตล์ขนาดและธีมสี
   return (
     <div
-      className={`${baseCardStyles} ${sizeStyles[size]} ${variantStyles[variant]} ${fontStyles[fontFamily]} ${className}`}
+      className={cn(
+        baseCardStyles,
+        sizeStyles[size],
+        variantStyles[variant],
+        fontStyles[fontFamily],
+        className
+      )}
       {...props}
     >
       {children}
