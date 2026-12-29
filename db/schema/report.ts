@@ -57,7 +57,6 @@ export const tb_budget_request_items = mysqlTable("tb_budget_request_items", {
 export const tb_repairs = mysqlTable("tb_repairs", {
   repair_id: int().primaryKey().autoincrement(),
   reporter_id: varchar({ length: 36 })
-    .notNull()
     .references(() => tb_users.user_id, { onDelete: "restrict" }),
   facility_id: int()
     .notNull()
