@@ -8,6 +8,7 @@ import {
   getSidebarRoleTitle,
   type SidebarUserInfo,
 } from "@/lib/navigation/sidebar";
+import { countStaffActionableRepairs } from "@/services/report";
 import { getUserProfileById } from "@/services/user";
 
 function ProtectedLayoutFallback() {
@@ -44,8 +45,19 @@ async function AuthenticatedDashboardShell({
     role: session.role,
   };
 
+  let badges: Record<string, number> | undefined;
+
   try {
-    const profileResult = await getUserProfileById(session.sub);
+    const [profileResult, staffMaintenanceCount] = await Promise.all([
+      getUserProfileById(session.sub),
+      session.role === "staff"
+        ? countStaffActionableRepairs(session.sub).catch((error: unknown) => {
+            console.error("[protect/layout] load_maintenance_badge_failed", error);
+            return 0;
+          })
+        : Promise.resolve(0),
+    ]);
+
     if (profileResult.ok) {
       user = {
         fullName: profileResult.data.user.full_name,
@@ -53,12 +65,16 @@ async function AuthenticatedDashboardShell({
         role: profileResult.data.user.role,
       };
     }
+
+    if (user.role === "staff" && staffMaintenanceCount > 0) {
+      badges = { "staff-maintenance": staffMaintenanceCount };
+    }
   } catch (error: unknown) {
     console.error("[protect/layout] load_profile_failed", error);
   }
 
   return (
-    <DashboardShell role={user.role} user={user}>
+    <DashboardShell role={user.role} user={user} badges={badges}>
       {children}
     </DashboardShell>
   );

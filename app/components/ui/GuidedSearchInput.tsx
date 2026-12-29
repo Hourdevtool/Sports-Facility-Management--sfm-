@@ -26,6 +26,7 @@ export interface GuidedSearchInputProps {
   readonly placeholder?: string;
   readonly ariaLabel?: string;
   readonly hints?: readonly string[];
+  readonly hintsLabel?: string;
   readonly quickFilters?: readonly GuidedSearchQuickFilter[];
   readonly quickFiltersLabel?: string;
   readonly suggestions?: readonly GuidedSearchSuggestion[];
@@ -48,6 +49,7 @@ export function GuidedSearchInput({
   placeholder = "ค้นหาข้อมูล...",
   ariaLabel = "ค้นหาข้อมูล",
   hints = [],
+  hintsLabel = "คำค้นหาแนะนำ",
   quickFilters = [],
   quickFiltersLabel = "กรองสถานะ",
   suggestions = [],
@@ -230,12 +232,13 @@ export function GuidedSearchInput({
 
       {open && hasPopoverContent ? (
         <div
+          id={!isSuggestionsOpen ? popoverId : undefined}
           className="absolute right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-lg border border-slate-200/90 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]"
         >
           {quickFilters.length > 0 ? (
             <div className="border-b border-slate-100 px-3 py-2.5">
-              <p className="font-secondary text-xs font-medium text-slate-400">
-                กรองสถานะ
+              <p className="font-secondary text-xs font-medium text-slate-600">
+                {quickFiltersLabel}
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {quickFilters.map((filter) => (
@@ -263,8 +266,8 @@ export function GuidedSearchInput({
 
           {!hasQuery && hints.length > 0 ? (
             <div className="px-3 py-2.5">
-              <p className="font-secondary text-xs font-medium text-slate-400">
-                ค้นหาได้จากชื่อ อีเมล หรือเบอร์โทร
+              <p className="font-secondary text-xs font-medium text-slate-600">
+                {hintsLabel}
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {hints.map((hint) => (

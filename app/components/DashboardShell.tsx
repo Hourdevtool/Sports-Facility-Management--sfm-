@@ -23,10 +23,16 @@ import type { UserRole } from "@/types/auth";
 export interface DashboardShellProps {
   readonly role: UserRole;
   readonly user: SidebarUserInfo;
+  readonly badges?: Readonly<Record<string, number>>;
   readonly children: React.ReactNode;
 }
 
-export function DashboardShell({ role, user, children }: DashboardShellProps) {
+export function DashboardShell({
+  role,
+  user,
+  badges,
+  children,
+}: DashboardShellProps) {
   // โครงร่างหลักสำหรับหน้าจัดการระบบพร้อมแถบด้านข้างที่ย่อ/ขยายได้และเมนูมือถือ
   const [mobileOpen, setMobileOpen] = React.useState<boolean>(false);
   const sidebarCollapsed = React.useSyncExternalStore(
@@ -35,6 +41,13 @@ export function DashboardShell({ role, user, children }: DashboardShellProps) {
     () => false
   );
   const roleTitle = getSidebarRoleTitle(role);
+  const totalBadgeCount = React.useMemo(() => {
+    if (!badges) return 0;
+    return Object.values(badges).reduce(
+      (sum, count) => sum + (count > 0 ? count : 0),
+      0,
+    );
+  }, [badges]);
 
   const handleToggleCollapse = React.useCallback(() => {
     // สลับสถานะการย่อแถบเมนูและบันทึกลง localStorage
@@ -56,6 +69,7 @@ export function DashboardShell({ role, user, children }: DashboardShellProps) {
         <Sidebar
           role={role}
           user={user}
+          badges={badges}
           collapsed={sidebarCollapsed}
           onToggleCollapse={handleToggleCollapse}
         />
@@ -75,6 +89,7 @@ export function DashboardShell({ role, user, children }: DashboardShellProps) {
           <Sidebar
             role={role}
             user={user}
+            badges={badges}
             onNavigate={() => setMobileOpen(false)}
             onCloseMobile={() => setMobileOpen(false)}
           />
@@ -89,11 +104,23 @@ export function DashboardShell({ role, user, children }: DashboardShellProps) {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="เปิดแถบเมนู"
+              aria-label={
+                totalBadgeCount > 0
+                  ? `เปิดแถบเมนู (มี ${totalBadgeCount} รายการรอดำเนินการ)`
+                  : "เปิดแถบเมนู"
+              }
               aria-expanded={mobileOpen}
-              className="flex size-11 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-800 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+              className="relative flex size-11 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-800 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
             >
               <Menu className="size-5" aria-hidden="true" />
+              {totalBadgeCount > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 font-primary text-[10px] leading-none font-bold text-white ring-2 ring-white tabular-nums"
+                >
+                  {totalBadgeCount > 99 ? "99+" : totalBadgeCount}
+                </span>
+              ) : null}
             </button>
             <span className="font-primary text-sm font-bold text-slate-900">
               {roleTitle}

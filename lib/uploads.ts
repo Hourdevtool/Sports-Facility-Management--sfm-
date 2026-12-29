@@ -116,6 +116,51 @@ export async function saveUploadedImage(
   return { ok: true, path: `/uploads/${category}/${fileName}` };
 }
 
+export async function saveUploadedDocumentOrImage(
+  category: UploadCategory,
+  file: File
+): Promise<
+  | {
+      readonly ok: true;
+      readonly path: string;
+      readonly fileName: string;
+      readonly kind: "image" | "pdf";
+    }
+  | { readonly ok: false; readonly status: number; readonly message: string }
+> {
+  // ตรวจและบันทึกไฟล์รูปภาพหรือ PDF ลงหมวดหมู่ที่กำหนด พร้อมคืนพาธและชนิดไฟล์
+  if (file.size <= 0 || file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    return { ok: false, status: 413, message: "ขนาดไฟล์ต้องไม่เกิน 10MB" };
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const ext = detectAnnouncementFileExtension(buffer);
+
+  if (!ext) {
+    return {
+      ok: false,
+      status: 400,
+      message: "รองรับเฉพาะไฟล์ PNG, JPG, WebP หรือ PDF เท่านั้น",
+    };
+  }
+
+  const targetDir = getCategoryUploadDir(category);
+  await mkdir(targetDir, { recursive: true });
+
+  const fileName = `${crypto.randomUUID()}.${ext}`;
+  await writeFile(path.join(targetDir, fileName), buffer);
+
+  const safeDisplayName =
+    path.basename(file.name || fileName).trim() || fileName;
+
+  return {
+    ok: true,
+    path: `/uploads/${category}/${fileName}`,
+    fileName: safeDisplayName,
+    kind: ext === "pdf" ? "pdf" : "image",
+  };
+}
+
 export async function saveUploadedAnnouncementFile(file: File): Promise<
   | {
       readonly ok: true;

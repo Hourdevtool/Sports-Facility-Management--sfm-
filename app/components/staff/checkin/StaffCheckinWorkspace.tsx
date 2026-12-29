@@ -869,7 +869,7 @@ export function StaffCheckinWorkspace({
                   ) : undefined
                 }
                 hints={searchHints}
-                hintsTitle="ตัวอย่างรหัสจองในสนามนี้"
+                hintsLabel="ตัวอย่างรหัสจองในสนามนี้"
                 suggestions={searchSuggestions}
                 onSelectSuggestion={handleSelectSuggestion}
                 onSubmitQuery={handleVerifyQuery}

@@ -64,7 +64,6 @@ export const tb_repairs = mysqlTable("tb_repairs", {
   title: varchar({ length: 200 }).notNull(),
   description: text().notNull(),
   severity_level: varchar({ length: 20 }).default("MEDIUM").notNull(),
-  is_petty_cash: boolean().default(true).notNull(),
   budget_request_id: int().references(() => tb_budget_requests.request_id, {
     onDelete: "set null",
   }),
@@ -72,6 +71,8 @@ export const tb_repairs = mysqlTable("tb_repairs", {
     .default(0)
     .notNull(),
   image_url: varchar({ length: 500 }),
+  completion_docs_url: varchar({ length: 500 }),
+  completion_note: text(),
   status: varchar({ length: 20 }).default("REPORTED").notNull(),
   created_at: datetime()
     .$defaultFn(() => new Date())
