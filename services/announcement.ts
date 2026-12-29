@@ -12,6 +12,7 @@ import type {
   AnnouncementAttachmentKind,
   AnnouncementItemDTO,
   CreateAnnouncementInput,
+  PublicAnnouncementItemDTO,
   UpdateAnnouncementInput,
 } from "@/types/announcement";
 import type { ServiceResult } from "@/types/auth";
@@ -237,6 +238,126 @@ export async function listAnnouncements(): Promise<
     return { ok: true, data: items };
   } catch (error: unknown) {
     console.error("[services/announcement][list] unexpected_error", error);
+    return { ok: false, status: 500, message: GENERIC_ERROR_MESSAGE };
+  }
+}
+
+export async function listPublicAnnouncements(): Promise<
+  ServiceResult<readonly PublicAnnouncementItemDTO[]>
+> {
+  // ดึงรายการประกาศประชาสัมพันธ์สำหรับผู้ใช้ทั่วไปโดยไม่เปิดเผยข้อมูลบัญชีภายใน
+  try {
+    const postRows = await db
+      .select({
+        PR_id: tb_PR.PR_id,
+        description: tb_PR.description,
+        created_at: tb_PR.created_at,
+        authorPosition: tb_users.committee_position,
+      })
+      .from(tb_PR)
+      .innerJoin(tb_users, eq(tb_PR.created_by, tb_users.user_id))
+      .orderBy(desc(tb_PR.created_at));
+
+    if (postRows.length === 0) {
+      return { ok: true, data: [] };
+    }
+
+    const postIds = postRows.map((row) => row.PR_id);
+    const fileRows = await db
+      .select({
+        file_id: tb_PRfileuploads.file_id,
+        PR_id: tb_PRfileuploads.PR_id,
+        file_path: tb_PRfileuploads.file_path,
+        uploaded_at: tb_PRfileuploads.uploaded_at,
+      })
+      .from(tb_PRfileuploads)
+      .where(inArray(tb_PRfileuploads.PR_id, postIds))
+      .orderBy(asc(tb_PRfileuploads.file_id));
+
+    const filesByPost = new Map<string, AnnouncementAttachmentDTO[]>();
+    for (const fileRow of fileRows) {
+      const dto = toAttachmentDTO(fileRow);
+      if (!dto) continue;
+      const list = filesByPost.get(fileRow.PR_id) ?? [];
+      list.push(dto);
+      filesByPost.set(fileRow.PR_id, list);
+    }
+
+    const items: PublicAnnouncementItemDTO[] = postRows.map((row) => {
+      const descriptionHtml = sanitizeRichTextHtml(row.description ?? "");
+      return {
+        id: row.PR_id,
+        descriptionHtml,
+        plainText: extractPlainText(descriptionHtml),
+        createdAt: row.created_at.toISOString(),
+        categoryLabel: row.authorPosition?.trim() || "ประชาสัมพันธ์ศูนย์กีฬา",
+        attachments: filesByPost.get(row.PR_id) ?? [],
+      };
+    });
+
+    return { ok: true, data: items };
+  } catch (error: unknown) {
+    console.error("[services/announcement][listPublic] unexpected_error", error);
+    return { ok: false, status: 500, message: GENERIC_ERROR_MESSAGE };
+  }
+}
+
+export async function getPublicAnnouncementById(
+  prId: string
+): Promise<ServiceResult<PublicAnnouncementItemDTO>> {
+  // ดึงข้อมูลประกาศประชาสัมพันธ์รายรายการสำหรับผู้ใช้ทั่วไปตามรหัสประกาศ
+  const trimmedId = prId.trim();
+  if (!trimmedId) {
+    return { ok: false, status: 404, message: "ไม่พบประกาศที่ต้องการ" };
+  }
+
+  try {
+    const rows = await db
+      .select({
+        PR_id: tb_PR.PR_id,
+        description: tb_PR.description,
+        created_at: tb_PR.created_at,
+        authorPosition: tb_users.committee_position,
+      })
+      .from(tb_PR)
+      .innerJoin(tb_users, eq(tb_PR.created_by, tb_users.user_id))
+      .where(eq(tb_PR.PR_id, trimmedId))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) {
+      return { ok: false, status: 404, message: "ไม่พบประกาศที่ต้องการ" };
+    }
+
+    const fileRows = await db
+      .select({
+        file_id: tb_PRfileuploads.file_id,
+        file_path: tb_PRfileuploads.file_path,
+        uploaded_at: tb_PRfileuploads.uploaded_at,
+      })
+      .from(tb_PRfileuploads)
+      .where(eq(tb_PRfileuploads.PR_id, trimmedId))
+      .orderBy(asc(tb_PRfileuploads.file_id));
+
+    const attachments = fileRows
+      .map(toAttachmentDTO)
+      .filter((item): item is AnnouncementAttachmentDTO => item !== null);
+
+    const descriptionHtml = sanitizeRichTextHtml(row.description ?? "");
+
+    return {
+      ok: true,
+      data: {
+        id: row.PR_id,
+        descriptionHtml,
+        plainText: extractPlainText(descriptionHtml),
+        createdAt: row.created_at.toISOString(),
+        categoryLabel: row.authorPosition?.trim() || "ประชาสัมพันธ์ศูนย์กีฬา",
+        attachments,
+      },
+    };
+  } catch (error: unknown) {
+    console.error("[services/announcement][getPublicById] unexpected_error", error);
     return { ok: false, status: 500, message: GENERIC_ERROR_MESSAGE };
   }
 }

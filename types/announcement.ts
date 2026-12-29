@@ -24,6 +24,15 @@ export interface AnnouncementItemDTO {
   readonly attachments: readonly AnnouncementAttachmentDTO[];
 }
 
+export interface PublicAnnouncementItemDTO {
+  readonly id: string;
+  readonly descriptionHtml: string;
+  readonly plainText: string;
+  readonly createdAt: string;
+  readonly categoryLabel: string;
+  readonly attachments: readonly AnnouncementAttachmentDTO[];
+}
+
 export interface UploadedAnnouncementFileDTO {
   readonly filePath: string;
   readonly fileName: string;

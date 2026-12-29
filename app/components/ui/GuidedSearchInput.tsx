@@ -26,8 +26,8 @@ export interface GuidedSearchInputProps {
   readonly placeholder?: string;
   readonly ariaLabel?: string;
   readonly hints?: readonly string[];
-  readonly hintsTitle?: string;
   readonly quickFilters?: readonly GuidedSearchQuickFilter[];
+  readonly quickFiltersLabel?: string;
   readonly suggestions?: readonly GuidedSearchSuggestion[];
   readonly onSelectSuggestion?: (suggestion: GuidedSearchSuggestion) => void;
   readonly onSubmitQuery?: (query: string) => void;
@@ -48,8 +48,8 @@ export function GuidedSearchInput({
   placeholder = "ค้นหาข้อมูล...",
   ariaLabel = "ค้นหาข้อมูล",
   hints = [],
-  hintsTitle = "ค้นหาได้จากชื่อ อีเมล หรือเบอร์โทร",
   quickFilters = [],
+  quickFiltersLabel = "กรองสถานะ",
   suggestions = [],
   onSelectSuggestion,
   onSubmitQuery,
@@ -93,8 +93,8 @@ export function GuidedSearchInput({
   const isSuggestionsOpen = open && hasQuery && visibleSuggestions.length > 0;
   const activeOptionId =
     isSuggestionsOpen &&
-    highlightedIndex >= 0 &&
-    highlightedIndex < visibleSuggestions.length
+      highlightedIndex >= 0 &&
+      highlightedIndex < visibleSuggestions.length
       ? `${listboxId}-option-${highlightedIndex}`
       : undefined;
 
@@ -230,12 +230,11 @@ export function GuidedSearchInput({
 
       {open && hasPopoverContent ? (
         <div
-          id={popoverId}
           className="absolute right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-lg border border-slate-200/90 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]"
         >
           {quickFilters.length > 0 ? (
             <div className="border-b border-slate-100 px-3 py-2.5">
-              <p className="font-secondary text-xs font-medium text-slate-600">
+              <p className="font-secondary text-xs font-medium text-slate-400">
                 กรองสถานะ
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -264,8 +263,8 @@ export function GuidedSearchInput({
 
           {!hasQuery && hints.length > 0 ? (
             <div className="px-3 py-2.5">
-              <p className="font-secondary text-xs font-medium text-slate-600">
-                {hintsTitle}
+              <p className="font-secondary text-xs font-medium text-slate-400">
+                ค้นหาได้จากชื่อ อีเมล หรือเบอร์โทร
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {hints.map((hint) => (
