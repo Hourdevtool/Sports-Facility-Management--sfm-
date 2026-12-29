@@ -38,10 +38,7 @@ async function StaffMaintenanceLoader() {
   const initialError = result.ok ? null : result.message;
 
   return (
-    <main
-      id="dashboard-main"
-      className="mx-auto w-full max-w-[1140px] flex-1 px-5 py-6 sm:px-10 sm:py-8"
-    >
+    <main id="dashboard-main" className="flex-1 bg-white">
       <StaffMaintenanceWorkspace
         initialData={initialData}
         initialError={initialError}

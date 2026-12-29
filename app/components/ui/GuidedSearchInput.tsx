@@ -232,6 +232,7 @@ export function GuidedSearchInput({
 
       {open && hasPopoverContent ? (
         <div
+          id={!isSuggestionsOpen ? popoverId : undefined}
           className="absolute right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-lg border border-slate-200/90 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]"
         >
           {quickFilters.length > 0 ? (

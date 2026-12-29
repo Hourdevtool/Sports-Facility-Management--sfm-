@@ -505,6 +505,14 @@ export async function updateStaffRepair(
   }
 
   if (action === "complete_repair") {
+    if (existing.data.status === "COMPLETED") {
+      return {
+        ok: false,
+        status: 409,
+        message: "งานซ่อมนี้ถูกบันทึกปิดงานเรียบร้อยแล้ว",
+      };
+    }
+
     const canComplete =
       existing.data.status === "IN_PROGRESS" ||
       existing.data.budgetRequestStatus === "APPROVED";
@@ -581,6 +589,44 @@ export async function updateStaffRepair(
           );
       }
     });
+
+    return getStaffRepairById(staffId, repairId, includeAllForAdmin);
+  }
+
+  if (action === "attach_completion_docs") {
+    // อนุญาตให้แนบหลักฐานหลังปิดงานเพิ่มเติมได้ภายใน 7 วันหากยังไม่ได้แนบไฟล์
+    if (existing.data.status !== "COMPLETED") {
+      return {
+        ok: false,
+        status: 409,
+        message: "สามารถแนบหลักฐานเพิ่มเติมได้เฉพาะงานที่ปิดงานแล้วเท่านั้น",
+      };
+    }
+
+    if (existing.data.completionDocsUrl) {
+      return {
+        ok: false,
+        status: 409,
+        message: "งานซ่อมนี้แนบหลักฐานหลังซ่อมไว้เรียบร้อยแล้ว",
+      };
+    }
+
+    const rawDocsUrl =
+      typeof rawBody.completionDocsUrl === "string"
+        ? rawBody.completionDocsUrl.trim()
+        : "";
+    if (rawDocsUrl === "" || !isSafeUploadPath("reports", rawDocsUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        message: "กรุณาอัปโหลดไฟล์หลักฐานหลังซ่อมให้ถูกต้อง",
+      };
+    }
+
+    await db
+      .update(tb_repairs)
+      .set({ completion_docs_url: rawDocsUrl })
+      .where(eq(tb_repairs.repair_id, repairId));
 
     return getStaffRepairById(staffId, repairId, includeAllForAdmin);
   }

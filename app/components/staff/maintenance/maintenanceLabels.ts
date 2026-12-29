@@ -84,6 +84,16 @@ export interface RepairProgressInfo {
   readonly isRejected: boolean;
 }
 
+export function getEffectiveRepairStatus(
+  item: Pick<StaffRepairItemDTO, "status" | "budgetRequestStatus">,
+): RepairStatus {
+  // ซิงก์สถานะจริงของงานซ่อมให้ตรงกันทั้งหน้ารวมและหน้ารายละเอียด
+  if (item.status === "COMPLETED") return "COMPLETED";
+  if (item.budgetRequestStatus === "REJECTED") return "REPORTED";
+  if (item.budgetRequestStatus === "APPROVED") return "IN_PROGRESS";
+  return item.status;
+}
+
 export function getRepairProgressInfo(
   item: Pick<StaffRepairItemDTO, "status" | "budgetRequestStatus">,
 ): RepairProgressInfo {
@@ -110,7 +120,7 @@ export function getRepairProgressInfo(
   if (item.budgetRequestStatus === "REJECTED") {
     return {
       currentStep: 2,
-      percent: 35,
+      percent: 40,
       label: "ขั้น 2/5 · คำขอใช้งบถูกตีกลับ (ประเมินใหม่)",
       isRejected: true,
     };
@@ -125,7 +135,7 @@ export function getRepairProgressInfo(
   }
   return {
     currentStep: 2,
-    percent: 35,
+    percent: 40,
     label: "ขั้น 2/5 · รอเจ้าหน้าที่ประเมินความเสียหาย",
     isRejected: false,
   };
@@ -175,7 +185,7 @@ export function getApprovalTierByAmount(amount: number): ApprovalTierRule {
     preCheck: "เหรัญญิกตรวจงบ",
     approver: "มติคณะกรรมการบริหาร",
     requiredEvidence:
-      "กรอกเลขอ้างอิงมติ (resolution_ref) + หลักฐานภายใน 7 วัน",
+      "ระบุเลขที่มติคณะกรรมการ + หลักฐานภายใน 7 วัน",
   };
 }
 
@@ -188,6 +198,27 @@ export function formatThaiDateTime(isoString: string): string {
     timeStyle: "short",
     timeZone: "Asia/Bangkok",
   }).format(date);
+}
+
+export function getEvidenceDeadlineInfo(
+  completedAtIso: string | null,
+  nowMs?: number,
+): {
+  readonly deadlineLabel: string;
+  readonly isOverdue: boolean;
+} | null {
+  // คำนวณวันครบกำหนดแนบหลักฐานหลังปิดงาน (+7 วันจากวันที่ปิดงาน)
+  if (!completedAtIso) return null;
+  const completedDate = new Date(completedAtIso);
+  if (Number.isNaN(completedDate.getTime())) return null;
+  const deadline = new Date(completedDate.getTime() + 7 * 24 * 60 * 60 * 1000);
+  return {
+    deadlineLabel: new Intl.DateTimeFormat("th-TH", {
+      dateStyle: "medium",
+      timeZone: "Asia/Bangkok",
+    }).format(deadline),
+    isOverdue: nowMs !== undefined ? nowMs > deadline.getTime() : false,
+  };
 }
 
 export function formatCurrencyTHB(amount: number): string {

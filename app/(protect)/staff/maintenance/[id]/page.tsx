@@ -27,20 +27,35 @@ interface StaffMaintenanceDetailPageProps {
 }
 
 function DetailSkeleton() {
-  // โครงร่างระหว่างโหลดหน้ารายละเอียดงานซ่อม (ตรงกับขนาด container จริง)
+  // โครงร่างระหว่างโหลดหน้ารายละเอียดงานซ่อม (ตรงกับขนาด Full-Bleed Split Workbench)
   return (
     <main
       id="dashboard-main"
       role="status"
       aria-busy="true"
       aria-label="กำลังโหลดรายละเอียดงานซ่อม"
-      className="mx-auto w-full max-w-[1360px] flex-1 space-y-5 px-4 py-5 sm:px-8 sm:py-6"
+      className="flex min-h-dvh flex-1 flex-col bg-white xl:flex-row"
     >
-      <Skeleton className="h-24 w-full rounded-[14px]" />
-      <Skeleton className="h-32 w-full rounded-[14px]" />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Skeleton className="h-[460px] rounded-[14px] lg:col-span-7" />
-        <Skeleton className="h-[460px] rounded-[14px] lg:col-span-5" />
+      <div className="flex-1 divide-y divide-slate-200/80">
+        <div className="flex items-center justify-between px-6 py-4 sm:px-8">
+          <Skeleton className="h-7 w-64 rounded-[6px]" />
+          <Skeleton className="h-8 w-24 rounded-[6px]" />
+        </div>
+        <div className="grid grid-cols-2 gap-4 px-6 py-4 sm:grid-cols-4 sm:px-8">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-12 rounded-[6px]" />
+          ))}
+        </div>
+        <div className="px-6 py-5 sm:px-8">
+          <Skeleton className="h-14 w-full rounded-[8px]" />
+        </div>
+        <div className="space-y-4 px-6 py-6 sm:px-8">
+          <Skeleton className="h-64 w-full rounded-[8px]" />
+          <Skeleton className="h-24 w-full rounded-[6px]" />
+        </div>
+      </div>
+      <div className="w-full shrink-0 border-t border-slate-200/80 bg-slate-50/40 p-6 xl:w-[440px] xl:border-t-0 xl:border-l 2xl:w-[480px]">
+        <Skeleton className="h-96 w-full rounded-[8px]" />
       </div>
     </main>
   );
@@ -112,10 +127,7 @@ async function StaffMaintenanceDetailLoader({
     typeof resolvedSearch.back === "string" ? resolvedSearch.back : "";
 
   return (
-    <main
-      id="dashboard-main"
-      className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-8 sm:py-6"
-    >
+    <main id="dashboard-main" className="flex-1 bg-white">
       <StaffMaintenanceDetailView
         initialRepair={result.data}
         backQuery={backQuery}
