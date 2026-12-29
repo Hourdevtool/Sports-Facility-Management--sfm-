@@ -1,21 +1,155 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, PhoneCall, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { PhoneCall } from "lucide-react";
 
 import {
   ReportFormCard,
   type ReportFormSubmitPayload,
 } from "@/app/components/report/ReportFormCard";
+import { AUTH_CHANGED_EVENT } from "@/lib/auth/client-events";
+import { notify } from "@/lib/notify";
+import type { PublicFacilityOptionDTO } from "@/types/facility";
 
-export function ReportWorkspace() {
-  // พื้นที่หลักของหน้าแจ้งปัญหาและแสดงแถบแจ้งเตือนเมื่อส่งเรื่องสำเร็จ
-  const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
+interface ReportWorkspaceProps {
+  readonly facilities: readonly PublicFacilityOptionDTO[];
+}
 
-  const handleReportSubmit = (payload: ReportFormSubmitPayload) => {
-    // รับข้อมูลการแจ้งปัญหาจากฟอร์มและแสดงข้อความยืนยันการส่งเรื่อง
-    void payload;
-    setSubmittedNotice("ส่งเรื่องแจ้งปัญหาเรียบร้อยแล้ว ทีมงานจะเข้าตรวจสอบโดยเร็วที่สุด");
+interface ApiResponseEnvelope {
+  readonly ok?: boolean;
+  readonly message?: string;
+}
+
+type AuthCheckStatus = "checking" | "authenticated" | "unauthenticated";
+
+async function checkIsAuthenticated(signal?: AbortSignal): Promise<boolean> {
+  // ตรวจสอบสถานะการเข้าสู่ระบบปัจจุบันจาก /api/me
+  try {
+    const response = await fetch("/api/me", {
+      method: "GET",
+      cache: "no-store",
+      signal,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function ReportWorkspace({ facilities }: ReportWorkspaceProps) {
+  // พื้นที่หลักของหน้าแจ้งปัญหา เชื่อมต่อ API และระบบแจ้งเตือนกลาง (notify)
+  const [authStatus, setAuthStatus] = useState<AuthCheckStatus>("checking");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const refreshAuthStatus = useCallback(async (signal?: AbortSignal) => {
+    const authenticated = await checkIsAuthenticated(signal);
+    if (signal?.aborted) return;
+    setAuthStatus(authenticated ? "authenticated" : "unauthenticated");
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshAuthStatus(controller.signal);
+
+    const handleAuthChanged = () => {
+      void refreshAuthStatus();
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+    };
+  }, [refreshAuthStatus]);
+
+  const confirmAnonymousSubmit = (): Promise<boolean> => {
+    // เปิดกล่องยืนยันกลางแจ้งเตือนกรณีส่งเรื่องแบบไม่ระบุตัวตน
+    return notify.confirm({
+      title: "แจ้งเตือนการส่งเรื่องแบบไม่ระบุตัวตน",
+      description:
+        "ท่านส่งเรื่องแบบไม่ระบุตัวตน ระบบจะไม่สามารถแจ้งเตือนได้เมื่อเรื่องถูกดำเนินการเสร็จสิ้น",
+      confirmText: "ยืนยันส่งเรื่อง",
+      cancelText: "ยกเลิก",
+      tone: "warning",
+    });
+  };
+
+  const submitReportToApi = async (
+    payload: ReportFormSubmitPayload,
+    confirmAnonymous: boolean,
+  ): Promise<boolean> => {
+    // ส่งข้อมูลแจ้งปัญหาไปยัง POST /api/reports
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          facilityId: payload.facilityId,
+          title: payload.title,
+          description: payload.description,
+          confirmAnonymous,
+        }),
+      });
+
+      const body = (await response.json().catch(() => null)) as
+        | ApiResponseEnvelope
+        | null;
+
+      if (response.status === 409 && !confirmAnonymous) {
+        setAuthStatus("unauthenticated");
+        const confirmed = await confirmAnonymousSubmit();
+        if (!confirmed) return false;
+        return submitReportToApi(payload, true);
+      }
+
+      if (!response.ok || !body?.ok) {
+        notify.error(
+          body?.message ?? "ไม่สามารถส่งเรื่องแจ้งปัญหาได้ กรุณาลองใหม่อีกครั้ง",
+        );
+        return false;
+      }
+
+      notify.success("ส่งเรื่องแจ้งปัญหาเรียบร้อยแล้ว", {
+        description: confirmAnonymous
+          ? "ทีมงานจะเข้าตรวจสอบโดยเร็วที่สุด (ไม่ระบุตัวตน)"
+          : "ทีมงานจะเข้าตรวจสอบและแจ้งเตือนเมื่อดำเนินการเสร็จสิ้น",
+      });
+      return true;
+    } catch {
+      notify.error("เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง");
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReportSubmit = async (
+    payload: ReportFormSubmitPayload,
+  ): Promise<boolean> => {
+    // หากล็อกอินอยู่ให้ส่งเรื่องทันที หากไม่ได้ล็อกอินให้เปิดกล่องยืนยันกลางก่อน
+    const isLoggedIn =
+      authStatus === "authenticated"
+        ? true
+        : authStatus === "unauthenticated"
+          ? false
+          : await checkIsAuthenticated();
+
+    if (authStatus === "checking") {
+      setAuthStatus(isLoggedIn ? "authenticated" : "unauthenticated");
+    }
+
+    if (isLoggedIn) {
+      return submitReportToApi(payload, false);
+    }
+
+    const confirmed = await confirmAnonymousSubmit();
+    if (!confirmed) return false;
+
+    return submitReportToApi(payload, true);
   };
 
   return (
@@ -32,27 +166,11 @@ export function ReportWorkspace() {
         </p>
       </div>
 
-      {submittedNotice ? (
-        <div
-          role="status"
-          className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 font-secondary text-sm font-medium text-emerald-800"
-        >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-            <span>{submittedNotice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSubmittedNotice(null)}
-            aria-label="ปิดการแจ้งเตือน"
-            className="rounded-lg p-1 text-emerald-700 transition-colors hover:bg-emerald-100 hover:text-emerald-900"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
-
-      <ReportFormCard onSubmit={handleReportSubmit} />
+      <ReportFormCard
+        facilities={facilities}
+        onSubmit={handleReportSubmit}
+        isSubmitting={isSubmitting}
+      />
 
       <p className="mt-5 flex items-center justify-center gap-2 text-center font-secondary text-xs text-slate-400">
         <PhoneCall className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />

@@ -22,6 +22,7 @@ import type {
   FacilityTimeSlotDTO,
   FacilityTimeSlotInput,
   UpsertFacilityInput,
+  PublicFacilityOptionDTO,
 } from "@/types/facility";
 
 const FACILITY_OPTION_COLUMNS = {
@@ -104,8 +105,10 @@ function parseSafeImagePath(raw: unknown): string | null | undefined {
 }
 
 function parseTimeSlotsInput(
-  rawSlots: unknown
-): { ok: true; data: readonly FacilityTimeSlotInput[] } | { ok: false; message: string } {
+  rawSlots: unknown,
+):
+  | { ok: true; data: readonly FacilityTimeSlotInput[] }
+  | { ok: false; message: string } {
   // ตรวจสอบรายการช่วงเวลาเปิดให้บริการของสนามและป้องกันช่วงเวลาซ้อนทับกัน
   if (
     !Array.isArray(rawSlots) ||
@@ -172,7 +175,7 @@ function parseTimeSlotsInput(
 }
 
 function parseUpsertFacilityInput(
-  rawInput: unknown
+  rawInput: unknown,
 ): { ok: true; data: UpsertFacilityInput } | { ok: false; message: string } {
   // ตรวจสอบความถูกต้องของข้อมูลสำหรับสร้างหรือแก้ไขสนามกีฬา
   if (!isPlainObject(rawInput)) {
@@ -267,7 +270,7 @@ function toFacilityItemDTO(
     readonly staff_full_name: string | null;
     readonly staff_status: boolean | null;
   },
-  timeSlots: readonly FacilityTimeSlotDTO[]
+  timeSlots: readonly FacilityTimeSlotDTO[],
 ): FacilityItemDTO {
   // แปลงข้อมูลสนามแบบละเอียดและช่วงเวลาเปิดให้บริการเป็น FacilityItemDTO
   return {
@@ -291,7 +294,7 @@ function toFacilityItemDTO(
 }
 
 async function loadFacilityTimeSlotsMap(
-  facilityIds: readonly number[]
+  facilityIds: readonly number[],
 ): Promise<ReadonlyMap<number, readonly FacilityTimeSlotDTO[]>> {
   // ดึงรายการช่วงเวลาเปิดให้บริการของสนามทั้งหมดที่ระบุพร้อมสถานะการมีประวัติจอง
   const map = new Map<number, FacilityTimeSlotDTO[]>();
@@ -309,12 +312,12 @@ async function loadFacilityTimeSlotsMap(
     .where(
       and(
         inArray(tb_facilities_time.facility_id, [...facilityIds]),
-        eq(tb_facilities_time.is_archived, false)
-      )
+        eq(tb_facilities_time.is_archived, false),
+      ),
     )
     .orderBy(
       asc(tb_facilities_time.open_time),
-      asc(tb_facilities_time.time_id)
+      asc(tb_facilities_time.time_id),
     );
 
   if (slotRows.length === 0) return map;
@@ -351,7 +354,7 @@ async function loadFacilityTimeSlotsMap(
 }
 
 async function getFacilityById(
-  facilityId: number
+  facilityId: number,
 ): Promise<FacilityItemDTO | null> {
   // ดึงข้อมูลสนามกีฬารายสนามพร้อมช่วงเวลาเปิดให้บริการทั้งหมด
   const [row] = await db
@@ -383,7 +386,7 @@ async function verifyActiveStaff(staffId: string): Promise<boolean> {
 
 async function findOtherFacilityByStaff(
   staffId: string,
-  excludeFacilityId?: number
+  excludeFacilityId?: number,
 ): Promise<{
   readonly facility_id: number;
   readonly facility_name: string;
@@ -393,7 +396,7 @@ async function findOtherFacilityByStaff(
     excludeFacilityId !== undefined
       ? and(
           eq(tb_facilties.staff_id, staffId),
-          ne(tb_facilties.facility_id, excludeFacilityId)
+          ne(tb_facilties.facility_id, excludeFacilityId),
         )
       : eq(tb_facilties.staff_id, staffId);
 
@@ -421,20 +424,20 @@ export async function listFacilities(): Promise<
     .orderBy(asc(tb_facilties.facility_id));
 
   const slotsMap = await loadFacilityTimeSlotsMap(
-    rows.map((row) => row.facility_id)
+    rows.map((row) => row.facility_id),
   );
 
   return {
     ok: true,
     data: rows.map((row) =>
-      toFacilityItemDTO(row, slotsMap.get(row.facility_id) ?? [])
+      toFacilityItemDTO(row, slotsMap.get(row.facility_id) ?? []),
     ),
   };
 }
 
 // สร้างสนามกีฬาใหม่พร้อมช่วงเวลาเปิดให้บริการหลายช่วง
 export async function createFacility(
-  rawInput: unknown
+  rawInput: unknown,
 ): Promise<ServiceResult<FacilityItemDTO>> {
   // สร้างสนามกีฬาใหม่และบันทึกช่วงเวลาเปิดให้บริการลง tb_facilities_time
   const parsed = parseUpsertFacilityInput(rawInput);
@@ -506,7 +509,7 @@ export async function createFacility(
         open_time: slot.openDate,
         close_time: slot.closeDate,
         status: slot.isActive,
-      }))
+      })),
     );
 
     return createdId;
@@ -527,7 +530,7 @@ export async function createFacility(
 // แก้ไขข้อมูลสนามหรือสลับสถานะ (รองรับทั้ง full update และ status-only patch)
 export async function updateFacility(
   rawId: unknown,
-  rawInput: unknown
+  rawInput: unknown,
 ): Promise<ServiceResult<FacilityItemDTO>> {
   // แก้ไขข้อมูลสนามกีฬา ช่วงเวลาเปิดให้บริการ หรือสลับสถานะเปิด-ปิดปรับปรุง
   const facilityId = parsePositiveIntId(rawId);
@@ -581,7 +584,7 @@ export async function updateFacility(
 
     const assignedConflict = await findOtherFacilityByStaff(
       input.staffId,
-      facilityId
+      facilityId,
     );
     if (assignedConflict) {
       return {
@@ -614,7 +617,7 @@ export async function updateFacility(
   }
 
   const existingSlotMap = new Map(
-    existing.timeSlots.map((slot) => [slot.id, slot])
+    existing.timeSlots.map((slot) => [slot.id, slot]),
   );
 
   for (const slot of resolvedSlots) {
@@ -626,10 +629,10 @@ export async function updateFacility(
   const incomingIds = new Set(
     resolvedSlots
       .map((slot) => slot.id)
-      .filter((id): id is number => id !== null)
+      .filter((id): id is number => id !== null),
   );
   const removedSlots = existing.timeSlots.filter(
-    (slot) => !incomingIds.has(slot.id)
+    (slot) => !incomingIds.has(slot.id),
   );
   const removedIds = removedSlots.map((slot) => slot.id);
   const now = new Date();
@@ -643,7 +646,7 @@ export async function updateFacility(
         .where(inArray(tb_bookings.time_id, removedIds));
 
       const bookedRemovedSet = new Set(
-        bookedRemovedRows.map((row) => row.time_id)
+        bookedRemovedRows.map((row) => row.time_id),
       );
       const idsToArchive = removedIds.filter((id) => bookedRemovedSet.has(id));
       const idsToDelete = removedIds.filter((id) => !bookedRemovedSet.has(id));
@@ -655,8 +658,8 @@ export async function updateFacility(
           .where(
             and(
               eq(tb_facilities_time.facility_id, facilityId),
-              inArray(tb_facilities_time.time_id, idsToArchive)
-            )
+              inArray(tb_facilities_time.time_id, idsToArchive),
+            ),
           );
       }
 
@@ -666,8 +669,8 @@ export async function updateFacility(
           .where(
             and(
               eq(tb_facilities_time.facility_id, facilityId),
-              inArray(tb_facilities_time.time_id, idsToDelete)
-            )
+              inArray(tb_facilities_time.time_id, idsToDelete),
+            ),
           );
       }
     }
@@ -686,7 +689,7 @@ export async function updateFacility(
       .where(eq(tb_facilties.facility_id, facilityId));
 
     const slotsToUpdate = resolvedSlots.filter(
-      (slot): slot is typeof slot & { readonly id: number } => slot.id !== null
+      (slot): slot is typeof slot & { readonly id: number } => slot.id !== null,
     );
     const slotsToInsert: {
       readonly openDate: Date;
@@ -733,8 +736,8 @@ export async function updateFacility(
           .where(
             and(
               eq(tb_facilities_time.time_id, slot.id),
-              eq(tb_facilities_time.facility_id, facilityId)
-            )
+              eq(tb_facilities_time.facility_id, facilityId),
+            ),
           );
 
         slotsToInsert.push({
@@ -753,8 +756,8 @@ export async function updateFacility(
           .where(
             and(
               eq(tb_facilities_time.time_id, slot.id),
-              eq(tb_facilities_time.facility_id, facilityId)
-            )
+              eq(tb_facilities_time.facility_id, facilityId),
+            ),
           );
       }
     }
@@ -767,7 +770,7 @@ export async function updateFacility(
           close_time: slot.closeDate,
           status: slot.isActive,
           is_archived: false,
-        }))
+        })),
       );
     }
   });
@@ -789,7 +792,7 @@ export async function updateFacility(
 export async function toggleFacilityTimeSlotStatus(
   rawFacilityId: unknown,
   rawTimeId: unknown,
-  rawInput: unknown
+  rawInput: unknown,
 ): Promise<ServiceResult<FacilityItemDTO>> {
   // สลับสถานะเปิด-ปิดรับจองเฉพาะช่วงเวลาที่ระบุของสนาม
   const facilityId = parsePositiveIntId(rawFacilityId);
@@ -810,8 +813,8 @@ export async function toggleFacilityTimeSlotStatus(
       and(
         eq(tb_facilities_time.time_id, timeId),
         eq(tb_facilities_time.facility_id, facilityId),
-        eq(tb_facilities_time.is_archived, false)
-      )
+        eq(tb_facilities_time.is_archived, false),
+      ),
     )
     .limit(1);
 
@@ -829,8 +832,8 @@ export async function toggleFacilityTimeSlotStatus(
       .where(
         and(
           eq(tb_facilities_time.time_id, timeId),
-          eq(tb_facilities_time.facility_id, facilityId)
-        )
+          eq(tb_facilities_time.facility_id, facilityId),
+        ),
       );
 
     await tx
@@ -849,7 +852,7 @@ export async function toggleFacilityTimeSlotStatus(
 
 // ลบสนามกีฬา (ตรวจประวัติการจองผ่าน tb_facilities_time ก่อนเพื่อไม่ให้ติด FK)
 export async function deleteFacility(
-  rawId: unknown
+  rawId: unknown,
 ): Promise<ServiceResult<{ readonly id: number }>> {
   // ลบสนามกีฬา ช่วงเวลาของสนาม และไฟล์รูปภาพหากไม่มีประวัติการจองเชื่อมอยู่
   const facilityId = parsePositiveIntId(rawId);
@@ -867,7 +870,7 @@ export async function deleteFacility(
     .from(tb_bookings)
     .innerJoin(
       tb_facilities_time,
-      eq(tb_bookings.time_id, tb_facilities_time.time_id)
+      eq(tb_bookings.time_id, tb_facilities_time.time_id),
     )
     .where(eq(tb_facilities_time.facility_id, facilityId))
     .limit(1);
@@ -916,7 +919,7 @@ export async function listFacilityOptions(): Promise<
 // มอบหมาย/เปลี่ยน/ปลดเจ้าหน้าที่ผู้รับผิดชอบสนาม (1 สนาม : 1 เจ้าหน้าที่; facilityId = null เพื่อปลดให้ว่าง)
 export async function assignStaffToFacility(
   rawInput: unknown,
-  overrideStaffId?: string
+  overrideStaffId?: string,
 ): Promise<ServiceResult<FacilityOptionDTO | null>> {
   // มอบหมาย เปลี่ยน หรือปลดเจ้าหน้าที่ผู้ดูแลสนาม
   if (!isPlainObject(rawInput)) {
@@ -976,8 +979,8 @@ export async function assignStaffToFacility(
       .where(
         and(
           eq(tb_facilties.staff_id, staffId),
-          ne(tb_facilties.facility_id, facilityId)
-        )
+          ne(tb_facilties.facility_id, facilityId),
+        ),
       );
 
     await tx
@@ -992,5 +995,29 @@ export async function assignStaffToFacility(
       ...facility,
       staff_id: staffId,
     }),
+  };
+}
+
+// ดึงตัวเลือกสนาม
+
+export async function listPublicFacilityOptions(options?: {
+  onlyOpen?: boolean;
+}): Promise<ServiceResult<readonly PublicFacilityOptionDTO[]>> {
+  const result = await listFacilityOptions();
+
+  if (!result.ok) return result;
+
+  const filtered = options?.onlyOpen
+    ? result.data.filter((item) => item.status === "open")
+    : result.data;
+
+  return {
+    ok: true,
+    data: filtered.map(({ id, name, sportType, status }) => ({
+      id,
+      name,
+      sportType,
+      status,
+    })),
   };
 }

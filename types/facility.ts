@@ -93,3 +93,11 @@ export const DEFAULT_STAFF_FACILITY_PERMISSIONS: FacilityFormPermissions = {
   canEditMedia: true,
   canAssignStaff: false,
 } as const;
+
+
+export interface PublicFacilityOptionDTO {
+  readonly id: number;
+  readonly name: string;
+  readonly sportType: string;
+  readonly status: FacilityStatus;
+}

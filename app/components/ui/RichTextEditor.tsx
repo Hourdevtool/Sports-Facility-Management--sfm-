@@ -96,7 +96,7 @@ export function RichTextEditor({
       className={cn(
         "overflow-hidden rounded-2xl border bg-slate-50/80 transition-colors focus-within:bg-white focus-within:ring-2",
         invalid
-          ? "border-red-300 focus-within:border-red-500 focus-within:ring-red-500/20"
+          ? "border-destructive bg-white ring-3 ring-destructive/15"
           : "border-slate-200/80 focus-within:border-brand-blue focus-within:ring-brand-blue/20"
       )}
     >

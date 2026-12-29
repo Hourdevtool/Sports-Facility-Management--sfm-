@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import {
-  AlertCircle,
   Flag,
   Grid2x2,
   MapPin,
@@ -16,8 +15,17 @@ import {
 
 import { Button } from "@/app/components/ui/Button";
 import { Card } from "@/app/components/ui/Card";
+import { Input } from "@/app/components/ui/input";
 import { RichTextEditor } from "@/app/components/ui/RichTextEditor";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/app/components/ui/select";
 import { cn } from "@/lib/utils";
+import type { PublicFacilityOptionDTO } from "@/types/facility";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -31,26 +39,30 @@ const ISSUE_CATEGORIES = [
 ] as const;
 
 export interface ReportFormSubmitPayload {
+  readonly facilityId: number;
+  readonly title: string;
   readonly description: string;
   readonly file: File | null;
-  readonly category?: string;
-  readonly location?: string;
+  readonly category: string;
 }
 
 interface ReportFormCardProps {
-  readonly onSubmit: (payload: ReportFormSubmitPayload) => void;
+  readonly facilities: readonly PublicFacilityOptionDTO[];
+  readonly onSubmit: (payload: ReportFormSubmitPayload) => Promise<boolean> | boolean;
   readonly isSubmitting?: boolean;
 }
 
 export function ReportFormCard({
+  facilities,
   onSubmit,
   isSubmitting = false,
 }: ReportFormCardProps) {
-  // การ์ดแบบฟอร์มแจ้งปัญหาพร้อมตัวเลือกหมวดหมู่ Rich Text Editor และอัปโหลดรูปภาพ
+  // การ์ดแบบฟอร์มแจ้งปัญหาพร้อมตัวเลือกหมวดหมู่ สนามจริงจากฐานข้อมูล Rich Text Editor และอัปโหลดรูปภาพ
   const [category, setCategory] = useState<string>(ISSUE_CATEGORIES[0].label);
   const [customCategory, setCustomCategory] = useState("");
   const [customCategoryError, setCustomCategoryError] = useState<string | null>(null);
-  const [location, setLocation] = useState("");
+  const [facilityId, setFacilityId] = useState<string>("");
+  const [facilityError, setFacilityError] = useState<string | null>(null);
   const [descriptionHtml, setDescriptionHtml] = useState("");
   const [descriptionText, setDescriptionText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -60,9 +72,16 @@ export function ReportFormCard({
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const customCategoryRef = useRef<HTMLInputElement>(null);
+  const facilitySelectRef = useRef<HTMLButtonElement>(null);
   const descriptionRef = useRef<HTMLDivElement>(null);
 
   const isOtherCategory = category === "อื่นๆ";
+  const facilitySelectItems = facilities.map((facility) => ({
+    value: String(facility.id),
+    label: `${facility.name} (${facility.sportType})${
+      facility.status === "maintenance" ? " — ปิดปรับปรุง" : ""
+    }`,
+  }));
 
   const handleFileSelect = (file: File | null) => {
     // ตรวจสอบชนิดและขนาดไฟล์รูปภาพที่เลือกแล้วสร้าง URL สำหรับแสดงตัวอย่าง
@@ -120,33 +139,55 @@ export function ReportFormCard({
     handleFileSelect(droppedFile);
   };
 
-  const submitForm = () => {
-    // ตรวจสอบข้อมูลฟอร์มแจ้งปัญหา ส่งข้อมูลออก และรีเซ็ตฟอร์ม
-    if (isOtherCategory && !customCategory.trim()) {
-      setCustomCategoryError("กรุณาระบุประเภทปัญหาอื่นๆ");
-      customCategoryRef.current?.focus();
-      return;
-    }
+  const submitForm = async () => {
+    // ตรวจสอบข้อมูลทุกช่องพร้อมกันเหมือนฟอร์มสมัครสมาชิก แล้วแสดง error ใต้ช่องที่ยังไม่กรอก
+    const nextCustomCategoryError =
+      isOtherCategory && !customCategory.trim()
+        ? "กรุณาระบุประเภทปัญหาอื่นๆ"
+        : null;
+
+    const parsedFacilityId = Number.parseInt(facilityId, 10);
+    const nextFacilityError =
+      !Number.isSafeInteger(parsedFacilityId) || parsedFacilityId <= 0
+        ? "กรุณาเลือกสถานที่สนามที่พบปัญหา"
+        : null;
 
     const trimmed = descriptionText.trim();
-    if (!trimmed) {
-      setDescriptionError("กรุณากรอกรายละเอียดข้อขัดข้องก่อนส่งเรื่อง");
-      descriptionRef.current?.focus();
+    const nextDescriptionError = !trimmed
+      ? "กรุณากรอกรายละเอียดข้อขัดข้องก่อนส่งเรื่อง"
+      : null;
+
+    setCustomCategoryError(nextCustomCategoryError);
+    setFacilityError(nextFacilityError);
+    setDescriptionError(nextDescriptionError);
+
+    if (nextCustomCategoryError || nextFacilityError || nextDescriptionError) {
+      if (nextCustomCategoryError) {
+        customCategoryRef.current?.focus();
+      } else if (nextFacilityError) {
+        facilitySelectRef.current?.focus();
+      } else {
+        descriptionRef.current?.focus();
+      }
       return;
     }
 
-    setCustomCategoryError(null);
-    setDescriptionError(null);
     setFileError(null);
-    onSubmit({
+
+    const resolvedCategory = isOtherCategory ? customCategory.trim() : category;
+    const succeeded = await onSubmit({
+      facilityId: parsedFacilityId,
+      title: resolvedCategory,
       description: descriptionHtml || trimmed,
       file: selectedFile,
-      category: isOtherCategory ? customCategory.trim() : category,
-      location: location.trim() || undefined,
+      category: resolvedCategory,
     });
+
+    if (!succeeded) return;
+
     setCategory(ISSUE_CATEGORIES[0].label);
     setCustomCategory("");
-    setLocation("");
+    setFacilityId("");
     setDescriptionHtml("");
     setDescriptionText("");
     handleClearFile();
@@ -155,7 +196,7 @@ export function ReportFormCard({
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     // ป้องกันการรีเฟรชหน้าและเรียกส่งฟอร์มแจ้งปัญหา
     event.preventDefault();
-    submitForm();
+    void submitForm();
   };
 
   return (
@@ -178,7 +219,7 @@ export function ReportFormCard({
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <span className="font-secondary text-sm font-medium text-slate-600">
             ประเภทปัญหา
@@ -219,7 +260,7 @@ export function ReportFormCard({
               >
                 ระบุประเภทปัญหา <span className="text-red-500">*</span>
               </label>
-              <input
+              <Input
                 ref={customCategoryRef}
                 id="issue-custom-category"
                 name="customCategory"
@@ -233,21 +274,14 @@ export function ReportFormCard({
                   if (customCategoryError) setCustomCategoryError(null);
                 }}
                 placeholder="เช่น น้ำไม่ไหล, ตู้ล็อกเกอร์เสีย, ประตูห้องน้ำล็อกไม่ได้"
-                className={cn(
-                  "w-full rounded-xl border bg-slate-50/80 px-3.5 py-2.5 font-secondary text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none focus:ring-2",
-                  customCategoryError
-                    ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
-                    : "border-slate-200/80 focus:border-brand-blue focus:ring-brand-blue/20"
-                )}
               />
               {customCategoryError ? (
                 <p
                   id="issue-custom-category-error"
                   role="alert"
-                  className="flex items-center gap-1.5 font-secondary text-xs font-medium text-red-600"
+                  className="font-secondary text-xs text-destructive"
                 >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{customCategoryError}</span>
+                  {customCategoryError}
                 </p>
               ) : null}
             </div>
@@ -256,68 +290,66 @@ export function ReportFormCard({
 
         <div className="flex flex-col gap-2">
           <label
-            htmlFor="issue-location"
+            htmlFor="issue-facility"
             className="font-secondary text-sm font-medium text-slate-700"
           >
-            สถานที่ / สนามที่พบปัญหา{" "}
-            <span className="text-xs font-normal text-slate-400">(ไม่บังคับ)</span>
+            สถานที่ / สนามที่พบปัญหา <span className="text-red-500">*</span>
           </label>
           <div className="relative">
             <MapPin
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute top-1/2 left-3.5 z-10 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
             />
-            <input
-              id="issue-location"
-              name="location"
-              type="text"
-              value={location}
-              onChange={(event) => setLocation(event.target.value)}
-              placeholder="เช่น สนามแบดมินตัน คอร์ท 2, ห้องน้ำชาย"
-              className="w-full rounded-xl border border-slate-200/80 bg-slate-50/80 py-2.5 pr-4 pl-10 font-secondary text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-brand-blue focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
-            />
-          </div>
-
-          {isOtherCategory ? (
-            <div className="mt-1.5 flex flex-col gap-1.5">
-              <label
-                htmlFor="issue-custom-category"
-                className="font-secondary text-xs font-medium text-slate-600"
-              >
-                ระบุประเภทปัญหา <span className="text-red-500">*</span>
-              </label>
-              <input
-                ref={customCategoryRef}
-                id="issue-custom-category"
-                name="customCategory"
-                type="text"
-                required
-                aria-invalid={Boolean(customCategoryError)}
-                aria-describedby={customCategoryError ? "issue-custom-category-error" : undefined}
-                value={customCategory}
-                onChange={(event) => {
-                  setCustomCategory(event.target.value);
-                  if (customCategoryError) setCustomCategoryError(null);
-                }}
-                placeholder="เช่น น้ำไม่ไหล, ตู้ล็อกเกอร์เสีย, ประตูห้องน้ำล็อกไม่ได้"
+            <Select
+              value={facilityId || null}
+              items={facilitySelectItems}
+              onValueChange={(nextValue) => {
+                setFacilityId(nextValue ?? "");
+                if (facilityError) setFacilityError(null);
+              }}
+            >
+              <SelectTrigger
+                ref={facilitySelectRef}
+                id="issue-facility"
+                aria-invalid={Boolean(facilityError)}
+                aria-describedby={facilityError ? "issue-facility-error" : undefined}
                 className={cn(
-                  "w-full rounded-xl border bg-slate-50/80 px-3.5 py-2.5 font-secondary text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none focus:ring-2",
-                  customCategoryError
-                    ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
-                    : "border-slate-200/80 focus:border-brand-blue focus:ring-brand-blue/20"
+                  "h-11 w-full rounded-[12px] border border-slate-200/80 bg-slate-100/85 py-2 pr-3.5 pl-10 font-secondary text-sm font-normal transition-[color,background-color,border-color,box-shadow] duration-200 hover:border-slate-300 hover:bg-slate-100/85 focus-visible:border-brand-blue focus-visible:bg-white focus-visible:ring-3 focus-visible:ring-brand-blue/20 aria-invalid:border-destructive aria-invalid:bg-white aria-invalid:ring-3 aria-invalid:ring-destructive/15",
+                  facilityId ? "text-slate-900" : "text-slate-600"
                 )}
-              />
-              {customCategoryError ? (
-                <p
-                  id="issue-custom-category-error"
-                  role="alert"
-                  className="flex items-center gap-1.5 font-secondary text-xs font-medium text-red-600"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{customCategoryError}</span>
-                </p>
-              ) : null}
-            </div>
+              >
+                <SelectValue
+                  placeholder={
+                    facilities.length > 0
+                      ? "-- เลือกสนามที่พบปัญหา --"
+                      : "ไม่พบข้อมูลสนามในระบบ"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent
+                align="start"
+                className="w-[var(--anchor-width)] max-h-64 overflow-y-auto rounded-[12px]"
+              >
+                {facilitySelectItems.map((item) => (
+                  <SelectItem
+                    key={item.value}
+                    value={item.value}
+                    className="py-2 text-sm font-normal"
+                  >
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {facilityError ? (
+            <p
+              id="issue-facility-error"
+              role="alert"
+              className="font-secondary text-xs text-destructive"
+            >
+              {facilityError}
+            </p>
           ) : null}
         </div>
 
@@ -352,10 +384,9 @@ export function ReportFormCard({
             <p
               id="issue-description-error"
               role="alert"
-              className="flex items-center gap-1.5 font-secondary text-xs font-medium text-red-600"
+              className="font-secondary text-xs text-destructive"
             >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{descriptionError}</span>
+              {descriptionError}
             </p>
           ) : null}
         </div>
@@ -379,7 +410,7 @@ export function ReportFormCard({
             className={cn(
               "relative flex min-h-[168px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition-colors",
               fileError
-                ? "border-red-300 bg-red-50/50 hover:bg-red-50"
+                ? "border-destructive bg-white ring-3 ring-destructive/15"
                 : isDragging
                   ? "border-brand-blue bg-blue-50"
                   : "border-brand-blue/40 bg-blue-50/50 hover:border-brand-blue/60 hover:bg-blue-50/80"
@@ -441,10 +472,9 @@ export function ReportFormCard({
             <p
               id="issue-file-error"
               role="alert"
-              className="flex items-center gap-1.5 font-secondary text-xs font-medium text-red-600"
+              className="font-secondary text-xs text-destructive"
             >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{fileError}</span>
+              {fileError}
             </p>
           ) : null}
         </div>
