@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Calendar, FileText, ImageIcon, Megaphone } from "lucide-react";
 
+import { NewsDocumentCover } from "@/app/components/news/NewsDocumentCover";
 import { buttonVariants } from "@/app/components/ui/Button";
 import {
   extractAnnouncementPreview,
@@ -25,9 +26,14 @@ export function NewsFeaturedCard({ item }: NewsFeaturedCardProps) {
   return (
     <Link
       href={`/news/${item.id}`}
-      className="group relative flex min-h-[380px] flex-col justify-between overflow-hidden rounded-[22px] bg-card shadow-[0_10px_30px_rgba(15,23,42,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(37,99,235,0.2)] focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:outline-none sm:min-h-[410px]"
+      className={cn(
+        "group relative flex min-h-[380px] flex-col justify-between overflow-hidden rounded-[22px] shadow-[0_10px_30px_rgba(15,23,42,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(37,99,235,0.2)] focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:outline-none sm:min-h-[410px]",
+        cover
+          ? "bg-card"
+          : "border border-brand-blue/25 bg-white hover:border-brand-blue/45"
+      )}
     >
-      {/* ภาพพื้นหลังเต็มใบหรือพื้นหลังแบรนด์กรณีไม่มีรูป */}
+      {/* ภาพพื้นหลังเต็มใบหรือพื้นหลังรูปเอกสารกรณีไม่มีรูป */}
       {cover ? (
         <img
           src={cover.filePath}
@@ -35,21 +41,22 @@ export function NewsFeaturedCard({ item }: NewsFeaturedCardProps) {
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
       ) : (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-card via-[#1e2260] to-footer-bg"
-        >
-          <div className="absolute -top-10 -right-10 h-44 w-44 rounded-full border-2 border-brand-yellow/25" />
-          <div className="absolute top-12 right-12 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10 text-brand-yellow/80 backdrop-blur-sm">
-            <Megaphone className="h-8 w-8" />
-          </div>
-        </div>
+        <NewsDocumentCover
+          hasPdf={pdfCount > 0}
+          offsetForOverlay
+          className="absolute inset-0"
+        />
       )}
 
       {/* Gradient Overlay เพื่อให้อ่านตัวอักษรด้านล่างได้ชัดเจน */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/20"
+        className={cn(
+          "absolute inset-0",
+          cover
+            ? "bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/20"
+            : "bg-gradient-to-t from-white via-white/75 to-transparent"
+        )}
       />
 
       {/* แถบด้านบน: ป้ายหมวดหมู่และจำนวนไฟล์แนบ */}
@@ -80,11 +87,26 @@ export function NewsFeaturedCard({ item }: NewsFeaturedCardProps) {
       {/* เนื้อหาด้านล่าง: หัวเรื่อง, วันเวลา, ปุ่มรายละเอียด */}
       <div className="relative z-10 flex flex-col gap-3 p-5 pt-10">
         <div className="space-y-1.5">
-          <h3 className="line-clamp-2 font-primary text-lg leading-snug font-bold text-white sm:text-xl">
+          <h3
+            className={cn(
+              "line-clamp-2 font-primary text-lg leading-snug font-bold sm:text-xl",
+              cover ? "text-white" : "text-slate-900"
+            )}
+          >
             {title}
           </h3>
-          <div className="flex items-center gap-1.5 font-secondary text-xs text-white/80 sm:text-sm">
-            <Calendar className="h-3.5 w-3.5 shrink-0 text-brand-yellow" />
+          <div
+            className={cn(
+              "flex items-center gap-1.5 font-secondary text-xs sm:text-sm",
+              cover ? "text-white/80" : "text-slate-500"
+            )}
+          >
+            <Calendar
+              className={cn(
+                "h-3.5 w-3.5 shrink-0",
+                cover ? "text-brand-yellow" : "text-brand-blue"
+              )}
+            />
             <span>{dateLabel}</span>
           </div>
         </div>

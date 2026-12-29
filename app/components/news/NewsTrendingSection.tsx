@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Calendar, FileText, Megaphone } from "lucide-react";
 
+import { NewsDocumentCover } from "@/app/components/news/NewsDocumentCover";
 import { Card } from "@/app/components/ui/Card";
 import {
   extractAnnouncementPreview,
@@ -54,9 +55,9 @@ export function NewsTrendingSection({ items }: NewsTrendingSectionProps) {
                   className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-blue/10 via-gold-50 to-brand-yellow/20">
-                  <Megaphone className="h-12 w-12 text-brand-blue/60" />
-                </div>
+                <NewsDocumentCover
+                  hasPdf={leadItem.attachments.some((a) => a.kind === "pdf")}
+                />
               )}
             </div>
 

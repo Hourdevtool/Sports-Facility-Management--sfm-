@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export const UPLOAD_CATEGORIES = [
@@ -189,5 +189,75 @@ export async function deleteUploadedFile(
         error,
       });
     }
+  }
+}
+
+const UPLOAD_MIME_TYPES: Readonly<Record<string, string>> = {
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+
+/**
+ * อ่านไฟล์อัปโหลดจากดิสก์อย่างปลอดภัย (ตรวจหมวดหมู่ ชื่อไฟล์ และนามสกุลที่รองรับ)
+ */
+export async function readUploadedFile(
+  rawCategory: string,
+  rawFileName: string
+): Promise<
+  | {
+      readonly ok: true;
+      readonly buffer: Buffer;
+      readonly contentType: string;
+      readonly fileName: string;
+    }
+  | { readonly ok: false; readonly status: 400 | 404 }
+> {
+  // ตรวจความถูกต้องของหมวดหมู่และชื่อไฟล์ก่อนอ่านจากดิสก์
+  const category = UPLOAD_CATEGORIES.find((item) => item === rawCategory);
+  if (!category) {
+    return { ok: false, status: 404 };
+  }
+
+  if (
+    rawFileName.length === 0 ||
+    rawFileName.length > 200 ||
+    !/^[a-zA-Z0-9._-]+$/.test(rawFileName) ||
+    rawFileName.includes("..")
+  ) {
+    return { ok: false, status: 400 };
+  }
+
+  const ext = path.extname(rawFileName).toLowerCase();
+  const contentType = UPLOAD_MIME_TYPES[ext];
+  if (!contentType) {
+    return { ok: false, status: 404 };
+  }
+
+  const fullPath = path.join(getCategoryUploadDir(category), rawFileName);
+
+  try {
+    const buffer = await readFile(fullPath);
+    return {
+      ok: true,
+      buffer,
+      contentType,
+      fileName: rawFileName,
+    };
+  } catch (error: unknown) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+    if (code !== "ENOENT") {
+      console.error("[lib/uploads][read] failed", {
+        category,
+        fileName: rawFileName,
+        error,
+      });
+    }
+    return { ok: false, status: 404 };
   }
 }

@@ -133,8 +133,24 @@ export function NewsWorkspace({ initialItems }: NewsWorkspaceProps) {
 
   return (
     <div className="space-y-8 sm:space-y-10">
-      {/* แถบค้นหาอัจฉริยะด้านบนสุดแบบ Sticky ติดตามเมื่อเลื่อนหน้าจอ */}
-      <div className="sticky top-14 z-40 flex flex-col gap-3 rounded-[22px] border border-slate-200/90 bg-white/95 p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur-md sm:top-16 lg:flex-row lg:items-center">
+      {/* ส่วนหัวหน้าประชาสัมพันธ์ (Hero Header) */}
+      <header className="space-y-2">
+        <span className="inline-flex items-center gap-2 rounded-full border border-brand-blue/20 bg-brand-blue/10 px-3.5 py-1 font-secondary text-xs font-medium text-brand-blue">
+          <Megaphone className="h-3.5 w-3.5" />
+          SFM Announcements
+        </span>
+        <h1 className="font-primary text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+          <span className="text-brand-blue">ประชาสัมพันธ์</span>{" "}
+          <span>&amp; ข่าวสารกีฬา</span>
+        </h1>
+        <p className="max-w-2xl font-secondary text-sm leading-relaxed text-slate-600 sm:text-base">
+          ติดตามประกาศสำคัญ กิจกรรมกีฬา ตารางเปิด-ปิดสนาม
+          และข่าวสารล่าสุดจากศูนย์กีฬา
+        </p>
+      </header>
+
+      {/* แถบค้นหาอัจฉริยะใต้ส่วนหัว (อยู่กับที่ ไม่เลื่อนตามหน้าจอ) */}
+      <div className="relative z-20 flex flex-col gap-3 rounded-[22px] border border-slate-200/90 bg-white/95 p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur-md lg:flex-row lg:items-center">
         <div className="flex-1">
           <GuidedSearchInput
             value={searchQuery}
@@ -180,22 +196,6 @@ export function NewsWorkspace({ initialItems }: NewsWorkspaceProps) {
           })}
         </div>
       </div>
-
-      {/* ส่วนหัวหน้าประชาสัมพันธ์ (Hero Header) */}
-      <header className="space-y-2">
-        <span className="inline-flex items-center gap-2 rounded-full border border-brand-blue/20 bg-brand-blue/10 px-3.5 py-1 font-secondary text-xs font-medium text-brand-blue">
-          <Megaphone className="h-3.5 w-3.5" />
-          SFM Announcements
-        </span>
-        <h1 className="font-primary text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-          <span className="text-brand-blue">ประชาสัมพันธ์</span>{" "}
-          <span>&amp; ข่าวสารกีฬา</span>
-        </h1>
-        <p className="max-w-2xl font-secondary text-sm leading-relaxed text-slate-600 sm:text-base">
-          ติดตามประกาศสำคัญ กิจกรรมกีฬา ตารางเปิด-ปิดสนาม
-          และข่าวสารล่าสุดจากศูนย์กีฬา
-        </p>
-      </header>
 
       {/* กรณีไม่พบประกาศ */}
       {rankedMatches.length === 0 ? (

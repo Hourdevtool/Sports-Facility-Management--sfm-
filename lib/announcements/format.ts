@@ -148,3 +148,32 @@ export function scoreAnnouncementMatch(
 
   return score;
 }
+
+/**
+ * แปลงพาธไฟล์อัปโหลด (/uploads/...) ให้เรียกผ่าน Route Handler (/api/uploads/...)
+ * เพื่อรองรับการเปิดดูและดาวน์โหลดไฟล์ที่อัปโหลดหลัง build ได้อย่างเสถียร
+ */
+export function resolveUploadUrl(
+  filePath: string,
+  options?: {
+    readonly download?: boolean;
+    readonly fileName?: string;
+  }
+): string {
+  // แปลง URL ไฟล์อัปโหลดให้เรียกผ่าน API Route พร้อมพารามิเตอร์สำหรับดาวน์โหลด
+  const baseUrl = filePath.startsWith("/uploads/")
+    ? `/api${filePath}`
+    : filePath;
+
+  if (!options?.download) {
+    return baseUrl;
+  }
+
+  const params = new URLSearchParams({ download: "1" });
+  if (options.fileName && options.fileName.trim().length > 0) {
+    params.set("name", options.fileName.trim());
+  }
+
+  const separator = baseUrl.includes("?") ? "&" : "?";
+  return `${baseUrl}${separator}${params.toString()}`;
+}

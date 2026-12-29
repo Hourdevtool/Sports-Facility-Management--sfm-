@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Calendar, Download, FileText, Megaphone } from "lucide-react";
+import { Calendar, Megaphone } from "lucide-react";
 
 import { NewsLightbox } from "@/app/components/news/NewsLightbox";
+import { NewsPdfAttachmentList } from "@/app/components/news/NewsPdfAttachmentList";
 import { SlideOverSheet } from "@/app/components/ui/SlideOverSheet";
 import {
   extractAnnouncementPreview,
@@ -116,27 +117,7 @@ export function NewsDetailSheet({ item, onClose }: NewsDetailSheetProps) {
                 <h4 className="font-primary text-sm font-semibold text-slate-900">
                   เอกสารแนบ ({pdfs.length})
                 </h4>
-                <div className="space-y-2">
-                  {pdfs.map((pdf) => (
-                    <a
-                      key={pdf.id}
-                      href={pdf.filePath}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition-colors hover:border-brand-blue/40 hover:bg-slate-50"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue">
-                          <FileText className="h-4 w-4" />
-                        </div>
-                        <span className="truncate font-secondary text-sm font-medium text-slate-800">
-                          {pdf.fileName}
-                        </span>
-                      </div>
-                      <Download className="h-4 w-4 shrink-0 text-slate-400" />
-                    </a>
-                  ))}
-                </div>
+                <NewsPdfAttachmentList pdfs={pdfs} columns={1} />
               </div>
             )}
           </div>

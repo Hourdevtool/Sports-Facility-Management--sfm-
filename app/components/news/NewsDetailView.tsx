@@ -5,13 +5,12 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Calendar,
-  Download,
-  FileText,
   ImageIcon,
   Megaphone,
 } from "lucide-react";
 
 import { NewsLightbox } from "@/app/components/news/NewsLightbox";
+import { NewsPdfAttachmentList } from "@/app/components/news/NewsPdfAttachmentList";
 import { Card } from "@/app/components/ui/Card";
 import {
   extractAnnouncementPreview,
@@ -132,27 +131,7 @@ export function NewsDetailView({ item }: NewsDetailViewProps) {
             <h2 className="font-primary text-base font-semibold text-slate-900">
               เอกสารแนบ ({pdfs.length})
             </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {pdfs.map((pdf) => (
-                <a
-                  key={pdf.id}
-                  href={pdf.filePath}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3.5 transition-colors hover:border-brand-blue/40 hover:bg-brand-blue/5"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 text-brand-blue">
-                      <FileText className="h-5 w-5" />
-                    </div>
-                    <span className="truncate font-secondary text-sm font-medium text-slate-800">
-                      {pdf.fileName}
-                    </span>
-                  </div>
-                  <Download className="h-4 w-4 shrink-0 text-slate-500" />
-                </a>
-              ))}
-            </div>
+            <NewsPdfAttachmentList pdfs={pdfs} columns={2} />
           </section>
         )}
       </Card>

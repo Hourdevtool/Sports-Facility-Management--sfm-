@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from "lucide-react";
 
+import { resolveUploadUrl } from "@/lib/announcements/format";
 import type { AnnouncementAttachmentDTO } from "@/types/announcement";
 
 export interface NewsLightboxProps {
@@ -74,13 +75,24 @@ export function NewsLightbox({
           </span>
           <div className="flex items-center gap-2">
             <a
-              href={currentImage.filePath}
+              href={resolveUploadUrl(currentImage.filePath)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 font-secondary text-xs text-white transition-colors hover:bg-white/20"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>เปิดแท็บใหม่</span>
+            </a>
+            <a
+              href={resolveUploadUrl(currentImage.filePath, {
+                download: true,
+                fileName: currentImage.fileName,
+              })}
+              download={currentImage.fileName}
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand-blue px-3 py-1.5 font-secondary text-xs font-medium text-white transition-colors hover:bg-button-primary"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>ดาวน์โหลด</span>
             </a>
             <button
               type="button"
