@@ -250,6 +250,7 @@ export async function createBooking(
         open_time: tb_facilities_time.open_time,
         close_time: tb_facilities_time.close_time,
         slot_status: tb_facilities_time.status,
+        slot_archived: tb_facilities_time.is_archived,
         staff_id: tb_facilties.staff_id,
         max_player: tb_facilties.max_player,
         facility_status: tb_facilties.status,
@@ -262,7 +263,7 @@ export async function createBooking(
       .where(eq(tb_facilities_time.time_id, timeSlotId))
       .limit(1);
 
-    if (!slotRow || !slotRow.slot_status) {
+    if (!slotRow || !slotRow.slot_status || slotRow.slot_archived) {
       return {
         ok: false,
         status: 404,

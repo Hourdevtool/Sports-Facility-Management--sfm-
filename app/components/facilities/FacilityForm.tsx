@@ -318,6 +318,9 @@ export function FacilityForm({
       if (!sportType.trim()) {
         nextErrors.sportType = "กรุณาเลือกประเภทกีฬา";
       }
+    }
+
+    if (permissions.canEditMaxPlayers) {
       if (
         !Number.isInteger(parsedMaxPlayers) ||
         parsedMaxPlayers < 1 ||
@@ -562,7 +565,7 @@ export function FacilityForm({
                 min={1}
                 max={500}
                 value={maxPlayersRaw}
-                disabled={!permissions.canEditBasicInfo}
+                disabled={!permissions.canEditMaxPlayers}
                 onChange={(e) => {
                   setMaxPlayersRaw(e.target.value);
                   if (errors.maxPlayers) {
@@ -585,7 +588,7 @@ export function FacilityForm({
           </div>
         </div>
 
-        {permissions.canEditBasicInfo ? (
+        {permissions.canEditMaxPlayers ? (
           <div className="-mt-1 flex flex-wrap items-center gap-1.5">
             <span className="font-secondary text-xs text-slate-400">
               ความจุแนะนำ:

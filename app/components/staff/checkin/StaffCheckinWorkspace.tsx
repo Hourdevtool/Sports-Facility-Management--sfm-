@@ -68,6 +68,7 @@ import type { KpiStripItem } from "@/types/ui/dashboard-kit";
 export interface StaffCheckinWorkspaceProps {
   readonly initialDateLabel?: string;
   readonly initialReferenceMinutes?: number;
+  readonly initialSearchCode?: string;
 }
 
 type WorkspaceLoadState = "loading" | "ready" | "redirecting" | "error";
@@ -97,6 +98,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 export function StaffCheckinWorkspace({
   initialDateLabel,
   initialReferenceMinutes,
+  initialSearchCode,
 }: StaffCheckinWorkspaceProps) {
   // พื้นที่ทำงานหลักหน้าสนาม: โหลดข้อมูลจริงจาก API และเปลี่ยนเส้นทางทันทีหากยังไม่มีสนามที่รับผิดชอบ
   const router = useRouter();
@@ -107,7 +109,10 @@ export function StaffCheckinWorkspace({
   const [dashboard, setDashboard] =
     React.useState<StaffCheckinDashboardDTO | null>(null);
 
-  const [searchQuery, setSearchQuery] = React.useState<string>("");
+  const [searchQuery, setSearchQuery] = React.useState<string>(
+    () => initialSearchCode ?? ""
+  );
+  const appliedInitialCodeRef = React.useRef<string | null>(null);
   const [statusFilter, setStatusFilter] =
     React.useState<StaffBookingFilterStatus>("all");
   const [timeSlotFilter, setTimeSlotFilter] = React.useState<number | "all">(
@@ -194,6 +199,22 @@ export function StaffCheckinWorkspace({
     () => dashboard?.bookings ?? [],
     [dashboard]
   );
+
+  // เมื่อเปิดหน้าเช็กอินพร้อมพารามิเตอร์ ?code=... ให้ใส่รหัสจองและตรวจสอบให้อัตโนมัติ
+  React.useEffect(() => {
+    const code = initialSearchCode?.trim();
+    if (!code || loadState !== "ready" || !currentFacility) return;
+    if (appliedInitialCodeRef.current === code) return;
+
+    appliedInitialCodeRef.current = code;
+    setSearchQuery(code);
+    const result = verifyBookingCodeForFacility(
+      code,
+      currentFacility.facilityId,
+      facilityBookings
+    );
+    setVerificationState(result);
+  }, [initialSearchCode, loadState, currentFacility, facilityBookings]);
 
   const activeSlot = React.useMemo(
     () =>

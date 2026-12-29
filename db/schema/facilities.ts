@@ -28,6 +28,7 @@ export const tb_facilities_time = mysqlTable("tb_facilities_time", {
     .notNull()
     .references(() => tb_facilties.facility_id, { onDelete: "restrict" }),
   open_time: datetime().notNull(),
+  is_archived: boolean().default(false).notNull(),
   close_time: datetime().notNull(),
   status: boolean().default(true).notNull(),
 });
