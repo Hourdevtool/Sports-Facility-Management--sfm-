@@ -1,0 +1,1 @@
+ALTER TABLE `tb_facilities_time` ADD `is_archived` boolean DEFAULT false NOT NULL;

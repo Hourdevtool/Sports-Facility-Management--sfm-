@@ -1,9 +1,15 @@
 import { toast } from "sonner";
 
+export type NotifyToastAction = {
+  readonly label: string;
+  readonly onClick: () => void;
+};
+
 export type NotifyToastOptions = {
   readonly description?: string;
   readonly duration?: number;
   readonly id?: string | number;
+  readonly action?: NotifyToastAction;
 };
 
 export type ConfirmTone = "primary" | "warning" | "destructive";
@@ -77,6 +83,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration ?? 3800,
       id: options?.id,
+      action: options?.action,
     });
   },
 
@@ -95,6 +102,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration ?? 4500,
       id: options?.id,
+      action: options?.action,
     });
   },
 
@@ -104,6 +112,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration ?? 4000,
       id: options?.id,
+      action: options?.action,
     });
   },
 

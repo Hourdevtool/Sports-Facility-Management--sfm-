@@ -14,6 +14,8 @@ const buttonVariants = cva(
           "bg-brand-yellow text-black hover:brightness-95",
         secondary:
           "bg-button-primary text-brand-text hover:brightness-110",
+        brand:
+          "bg-brand-blue text-white hover:bg-button-primary",
         gold:
           "bg-gold-400 text-black hover:bg-gold-500",
         outline:

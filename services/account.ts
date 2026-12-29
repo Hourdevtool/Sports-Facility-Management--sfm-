@@ -532,7 +532,7 @@ export async function updateManagedAccount(
         facility_name: tb_facilties.facility_name,
       })
       .from(tb_facilties)
-      .where(eq(tb_facilties.sfaff_id, trimmedId))
+      .where(eq(tb_facilties.staff_id, trimmedId))
       .limit(1);
 
     if (assignedFacility) {

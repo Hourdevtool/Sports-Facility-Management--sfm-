@@ -85,7 +85,7 @@ function SheetContent({
           <SheetPrimitive.Close
             data-slot="sheet-close"
             aria-label="ปิดหน้าต่าง"
-            className="absolute top-4 right-4 inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-slate-500 transition-colors duration-150 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/35"
+            className="absolute top-3 right-3 inline-flex size-11 cursor-pointer items-center justify-center rounded-lg border border-transparent text-slate-600 transition-colors duration-150 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/35 sm:top-4 sm:right-4 sm:size-8"
           >
             <X className="size-4" strokeWidth={1.85} aria-hidden="true" />
             <span className="sr-only">ปิดหน้าต่าง</span>
@@ -147,7 +147,7 @@ function SheetDescription({
     <SheetPrimitive.Description
       data-slot="sheet-description"
       className={cn(
-        "font-secondary text-xs leading-relaxed text-slate-500",
+        "font-secondary text-xs leading-relaxed text-slate-600",
         className
       )}
       {...props}
