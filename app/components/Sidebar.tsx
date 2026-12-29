@@ -66,6 +66,7 @@ export interface SidebarProps {
   readonly role: UserRole;
   readonly user: SidebarUserInfo;
   readonly items?: readonly SidebarNavItem[];
+  readonly badges?: Readonly<Record<string, number>>;
   readonly activePath?: string;
   readonly collapsed?: boolean;
   readonly onToggleCollapse?: () => void;
@@ -74,10 +75,15 @@ export interface SidebarProps {
   readonly className?: string;
 }
 
+function formatBadgeCount(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
 export function Sidebar({
   role,
   user,
   items,
+  badges,
   activePath,
   collapsed = false,
   onToggleCollapse,
@@ -223,35 +229,73 @@ export function Sidebar({
           {menuItems.map((item) => {
             const IconComponent = SIDEBAR_ICON_MAP[item.icon];
             const isActive = isSidebarItemActive(currentPath, item);
+            const rawBadgeCount = badges?.[item.id] ?? 0;
+            const badgeCount = rawBadgeCount > 0 ? rawBadgeCount : 0;
+            const badgeLabel =
+              badgeCount > 0 ? formatBadgeCount(badgeCount) : null;
 
             return (
               <li key={item.id}>
                 <Link
                   href={item.href}
                   onClick={onNavigate}
-                  title={collapsed ? item.label : undefined}
-                  aria-label={collapsed ? item.label : undefined}
+                  title={
+                    collapsed
+                      ? badgeCount > 0
+                        ? `${item.label} (${badgeCount} รายการรอดำเนินการ)`
+                        : item.label
+                      : undefined
+                  }
+                  aria-label={
+                    collapsed
+                      ? badgeCount > 0
+                        ? `${item.label} มี ${badgeCount} รายการรอดำเนินการ`
+                        : item.label
+                      : undefined
+                  }
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "group flex min-h-11 items-center rounded-[10px] font-primary text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow lg:h-10 lg:min-h-0",
+                    "group relative flex min-h-11 items-center rounded-[10px] font-primary text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow lg:h-10 lg:min-h-0",
                     collapsed ? "justify-center px-0" : "gap-3 px-3",
                     isActive
                       ? "bg-white/16 font-semibold text-white"
                       : "font-medium text-blue-100 hover:bg-white/10 hover:text-white"
                   )}
                 >
-                  <IconComponent
-                    className={cn(
-                      "size-[18px] shrink-0 transition-colors duration-150",
-                      isActive
-                        ? "text-brand-yellow"
-                        : "text-blue-100 group-hover:text-white"
-                    )}
-                    strokeWidth={isActive ? 2 : 1.65}
-                    aria-hidden="true"
-                  />
+                  <span className="relative inline-flex shrink-0">
+                    <IconComponent
+                      className={cn(
+                        "size-[18px] shrink-0 transition-colors duration-150",
+                        isActive
+                          ? "text-brand-yellow"
+                          : "text-blue-100 group-hover:text-white"
+                      )}
+                      strokeWidth={isActive ? 2 : 1.65}
+                      aria-hidden="true"
+                    />
+                    {collapsed && badgeLabel ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-2 -right-2.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 font-primary text-[10px] leading-none font-bold text-white ring-2 ring-navy-surface tabular-nums"
+                      >
+                        {badgeLabel}
+                      </span>
+                    ) : null}
+                  </span>
                   {!collapsed ? (
-                    <span className="truncate">{item.label}</span>
+                    <>
+                      <span className="min-w-0 flex-1 truncate">
+                        {item.label}
+                      </span>
+                      {badgeLabel ? (
+                        <span
+                          aria-label={`${badgeCount} รายการรอดำเนินการ`}
+                          className="ml-auto flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 font-primary text-[11px] leading-none font-bold text-white tabular-nums"
+                        >
+                          {badgeLabel}
+                        </span>
+                      ) : null}
+                    </>
                   ) : null}
                 </Link>
               </li>

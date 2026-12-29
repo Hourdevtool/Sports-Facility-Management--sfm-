@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db/drizzle";
 import { tb_budgets } from "@/db/schema/budgets";
 import { tb_facilties } from "@/db/schema/facilities";
@@ -251,6 +251,45 @@ const STAFF_REPAIR_COLUMNS = {
   created_at: tb_repairs.created_at,
   completed_at: tb_repairs.completed_at,
 } as const;
+
+export async function countStaffActionableRepairs(
+  staffId: string,
+): Promise<number> {
+  // นับจำนวนงานแจ้งซ่อมที่ต้องให้เจ้าหน้าที่ดำเนินการ (รอประเมิน, งบถูกตีกลับ, หรืออนุมัติแล้วพร้อมซ่อม)
+  const rows = await db
+    .select({
+      status: tb_repairs.status,
+      budget_request_status: tb_budget_requests.status,
+    })
+    .from(tb_repairs)
+    .innerJoin(
+      tb_facilties,
+      eq(tb_repairs.facility_id, tb_facilties.facility_id),
+    )
+    .leftJoin(
+      tb_budget_requests,
+      eq(tb_repairs.budget_request_id, tb_budget_requests.request_id),
+    )
+    .where(
+      and(
+        eq(tb_facilties.staff_id, staffId),
+        ne(tb_repairs.status, "COMPLETED"),
+      ),
+    );
+
+  let count = 0;
+  for (const row of rows) {
+    const isActionable =
+      row.status === "REPORTED" ||
+      row.status === "IN_PROGRESS" ||
+      row.budget_request_status === "APPROVED" ||
+      row.budget_request_status === "REJECTED";
+    if (isActionable) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 export async function listStaffRepairs(
   staffId: string,
