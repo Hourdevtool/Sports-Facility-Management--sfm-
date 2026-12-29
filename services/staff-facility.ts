@@ -51,8 +51,6 @@ const FACILITY_DETAIL_COLUMNS = {
 
 const GENERIC_STAFF_FACILITY_ERROR =
   "ไม่สามารถดำเนินการได้ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง";
-const BOOKED_SLOT_DELETE_ERROR =
-  "ไม่สามารถลบบางช่วงเวลาได้ เนื่องจากมีประวัติการจองเชื่อมอยู่ แนะนำให้ปิดการใช้งานช่วงเวลานั้นแทน";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -239,7 +237,12 @@ async function loadFacilityTimeSlotsMap(
       status: tb_facilities_time.status,
     })
     .from(tb_facilities_time)
-    .where(inArray(tb_facilities_time.facility_id, [...facilityIds]))
+    .where(
+      and(
+        inArray(tb_facilities_time.facility_id, [...facilityIds]),
+        eq(tb_facilities_time.is_archived, false)
+      )
+    )
     .orderBy(
       asc(tb_facilities_time.open_time),
       asc(tb_facilities_time.time_id)
@@ -603,13 +606,29 @@ export async function getStaffFacilityBootstrap(
   };
 }
 
+function parseMaxPlayers(raw: unknown): number | null {
+  // ตรวจสอบจำนวนผู้ใช้สูงสุดต่อรอบให้อยู่ระหว่าง 1-500 คน
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw >= 1 && raw <= 500 ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!/^[1-9]\d{0,2}$/.test(trimmed)) return null;
+    const parsed = Number.parseInt(trimmed, 10);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 500
+      ? parsed
+      : null;
+  }
+  return null;
+}
+
 export async function updateStaffFacility(
   userId: string,
   role: UserRole,
   rawFacilityId: unknown,
   rawInput: unknown
 ): Promise<ServiceResult<FacilityItemDTO>> {
-  // แก้ไขข้อมูลสนามในขอบเขตสิทธิ์ของเจ้าหน้าที่ (สถานะสนาม, ช่วงเวลาเปิดให้บริการ, รูปภาพสนามเท่านั้น)
+  // แก้ไขข้อมูลสนามในขอบเขตสิทธิ์ของเจ้าหน้าที่ (จำนวนผู้ใช้สูงสุด, สถานะสนาม, ช่วงเวลาเปิดให้บริการ, รูปภาพสนามเท่านั้น)
   const validOperator = await verifyActiveOperator(userId, role);
   if (!validOperator) {
     return { ok: false, status: 403, message: "ไม่มีสิทธิ์เข้าถึงข้อมูลนี้" };
@@ -648,7 +667,11 @@ export async function updateStaffFacility(
     return { ok: true, data: updated };
   }
 
-  // บังคับใช้ขอบเขตสิทธิ์ฝั่งเจ้าหน้าที่: ยอมรับเฉพาะ status, timeSlots, imageUrl (คง name/sportType/maxPlayers/staffId เดิมเสมอ)
+  // บังคับใช้ขอบเขตสิทธิ์ฝั่งเจ้าหน้าที่: ยอมรับเฉพาะ maxPlayers, status, timeSlots, imageUrl (คง name/sportType/staffId เดิมเสมอ)
+  const nextMaxPlayers =
+    rawInput.maxPlayers === undefined
+      ? existing.maxPlayers
+      : parseMaxPlayers(rawInput.maxPlayers);
   const nextStatus =
     rawInput.status === undefined
       ? existing.status
@@ -658,7 +681,7 @@ export async function updateStaffFacility(
       ? existing.imageUrl
       : parseSafeImagePath(rawInput.imageUrl);
 
-  if (!nextStatus || nextImageUrl === undefined) {
+  if (nextMaxPlayers === null || !nextStatus || nextImageUrl === undefined) {
     return { ok: false, status: 400, message: GENERIC_STAFF_FACILITY_ERROR };
   }
 
@@ -706,43 +729,51 @@ export async function updateStaffFacility(
   const removedSlots = existing.timeSlots.filter(
     (slot) => !incomingIds.has(slot.id)
   );
-
-  if (removedSlots.some((slot) => slot.hasBookings)) {
-    return {
-      ok: false,
-      status: 409,
-      message: BOOKED_SLOT_DELETE_ERROR,
-    };
-  }
-
   const removedIds = removedSlots.map((slot) => slot.id);
   const now = new Date();
 
-  const txOutcome = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
+    // Soft-Archive รอบที่ถูกลบแต่มีประวัติการจอง และลบจริงเฉพาะรอบที่ยังไม่เคยมีประวัติการจอง
     if (removedIds.length > 0) {
-      const [concurrentBooking] = await tx
-        .select({ booking_id: tb_bookings.booking_id })
+      const bookedRemovedRows = await tx
+        .selectDistinct({ time_id: tb_bookings.time_id })
         .from(tb_bookings)
-        .where(inArray(tb_bookings.time_id, removedIds))
-        .limit(1);
+        .where(inArray(tb_bookings.time_id, removedIds));
 
-      if (concurrentBooking) {
-        return "booked_conflict" as const;
+      const bookedRemovedSet = new Set(
+        bookedRemovedRows.map((row) => row.time_id)
+      );
+      const idsToArchive = removedIds.filter((id) => bookedRemovedSet.has(id));
+      const idsToDelete = removedIds.filter((id) => !bookedRemovedSet.has(id));
+
+      if (idsToArchive.length > 0) {
+        await tx
+          .update(tb_facilities_time)
+          .set({ is_archived: true, status: false })
+          .where(
+            and(
+              eq(tb_facilities_time.facility_id, facilityId),
+              inArray(tb_facilities_time.time_id, idsToArchive)
+            )
+          );
       }
 
-      await tx
-        .delete(tb_facilities_time)
-        .where(
-          and(
-            eq(tb_facilities_time.facility_id, facilityId),
-            inArray(tb_facilities_time.time_id, removedIds)
-          )
-        );
+      if (idsToDelete.length > 0) {
+        await tx
+          .delete(tb_facilities_time)
+          .where(
+            and(
+              eq(tb_facilities_time.facility_id, facilityId),
+              inArray(tb_facilities_time.time_id, idsToDelete)
+            )
+          );
+      }
     }
 
     await tx
       .update(tb_facilties)
       .set({
+        max_player: nextMaxPlayers,
         status: nextStatus === "open",
         facility_imgpath: nextImageUrl,
         update_at: now,
@@ -752,22 +783,75 @@ export async function updateStaffFacility(
     const slotsToUpdate = resolvedSlots.filter(
       (slot): slot is typeof slot & { readonly id: number } => slot.id !== null
     );
-    const slotsToInsert = resolvedSlots.filter((slot) => slot.id === null);
+    const slotsToInsert: {
+      readonly openDate: Date;
+      readonly closeDate: Date;
+      readonly isActive: boolean;
+    }[] = resolvedSlots
+      .filter((slot) => slot.id === null)
+      .map((slot) => ({
+        openDate: slot.openDate,
+        closeDate: slot.closeDate,
+        isActive: slot.isActive,
+      }));
+
+    // ตรวจสอบรอบที่เปลี่ยนเวลาว่ามีประวัติการจองหรือไม่ (Copy-on-Edit)
+    const timeChangedUpdateIds: number[] = [];
+    for (const slot of slotsToUpdate) {
+      const prev = existingSlotMap.get(slot.id);
+      if (
+        prev &&
+        (prev.openTime !== formatTimeHHMM(slot.openDate) ||
+          prev.closeTime !== formatTimeHHMM(slot.closeDate))
+      ) {
+        timeChangedUpdateIds.push(slot.id);
+      }
+    }
+
+    const bookedChangedSet = new Set<number>();
+    if (timeChangedUpdateIds.length > 0) {
+      const bookedChangedRows = await tx
+        .selectDistinct({ time_id: tb_bookings.time_id })
+        .from(tb_bookings)
+        .where(inArray(tb_bookings.time_id, timeChangedUpdateIds));
+      for (const row of bookedChangedRows) {
+        bookedChangedSet.add(row.time_id);
+      }
+    }
 
     for (const slot of slotsToUpdate) {
-      await tx
-        .update(tb_facilities_time)
-        .set({
-          open_time: slot.openDate,
-          close_time: slot.closeDate,
-          status: slot.isActive,
-        })
-        .where(
-          and(
-            eq(tb_facilities_time.time_id, slot.id),
-            eq(tb_facilities_time.facility_id, facilityId)
-          )
-        );
+      if (bookedChangedSet.has(slot.id)) {
+        // เก็บรอบเดิมไว้ในประวัติ (Archive) แล้วสร้างแถวใหม่สำหรับตารางเวลาใหม่
+        await tx
+          .update(tb_facilities_time)
+          .set({ is_archived: true, status: false })
+          .where(
+            and(
+              eq(tb_facilities_time.time_id, slot.id),
+              eq(tb_facilities_time.facility_id, facilityId)
+            )
+          );
+
+        slotsToInsert.push({
+          openDate: slot.openDate,
+          closeDate: slot.closeDate,
+          isActive: slot.isActive,
+        });
+      } else {
+        await tx
+          .update(tb_facilities_time)
+          .set({
+            open_time: slot.openDate,
+            close_time: slot.closeDate,
+            status: slot.isActive,
+          })
+          .where(
+            and(
+              eq(tb_facilities_time.time_id, slot.id),
+              eq(tb_facilities_time.facility_id, facilityId)
+            )
+          );
+      }
     }
 
     if (slotsToInsert.length > 0) {
@@ -777,20 +861,11 @@ export async function updateStaffFacility(
           open_time: slot.openDate,
           close_time: slot.closeDate,
           status: slot.isActive,
+          is_archived: false,
         }))
       );
     }
-
-    return "ok" as const;
   });
-
-  if (txOutcome === "booked_conflict") {
-    return {
-      ok: false,
-      status: 409,
-      message: BOOKED_SLOT_DELETE_ERROR,
-    };
-  }
 
   if (existing.imageUrl && existing.imageUrl !== nextImageUrl) {
     await deleteUploadedFile("facilities", existing.imageUrl);
@@ -847,7 +922,8 @@ export async function toggleStaffFacilityTimeSlot(
       .where(
         and(
           eq(tb_facilities_time.time_id, timeId),
-          eq(tb_facilities_time.facility_id, facilityId)
+          eq(tb_facilities_time.facility_id, facilityId),
+          eq(tb_facilities_time.is_archived, false)
         )
       );
 

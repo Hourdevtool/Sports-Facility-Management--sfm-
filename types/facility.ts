@@ -66,6 +66,7 @@ export interface UpsertFacilityInput {
 
 export interface FacilityFormPermissions {
   readonly canEditBasicInfo: boolean;
+  readonly canEditMaxPlayers: boolean;
   readonly canEditTimeSlots: boolean;
   readonly canToggleSlotStatus: boolean;
   readonly canEditStatus: boolean;
@@ -75,6 +76,7 @@ export interface FacilityFormPermissions {
 
 export const DEFAULT_ADMIN_FACILITY_PERMISSIONS: FacilityFormPermissions = {
   canEditBasicInfo: true,
+  canEditMaxPlayers: true,
   canEditTimeSlots: true,
   canToggleSlotStatus: true,
   canEditStatus: true,
@@ -84,6 +86,7 @@ export const DEFAULT_ADMIN_FACILITY_PERMISSIONS: FacilityFormPermissions = {
 
 export const DEFAULT_STAFF_FACILITY_PERMISSIONS: FacilityFormPermissions = {
   canEditBasicInfo: false,
+  canEditMaxPlayers: true,
   canEditTimeSlots: true,
   canToggleSlotStatus: true,
   canEditStatus: true,

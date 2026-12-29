@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  Archive,
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
@@ -79,6 +80,40 @@ export function StaffDayScheduleSheet({
     }
     return map;
   }, [daySummary]);
+
+  // จัดกลุ่มคิวจองที่ผูกกับรอบเวลาเดิมซึ่งถูก Soft-Archive ไปแล้ว เพื่อให้ประวัติไม่สูญหาย
+  const archivedSlotGroups = React.useMemo(() => {
+    if (!daySummary) return [];
+    const activeIds = new Set(facility.timeSlots.map((slot) => slot.id));
+    const groups = new Map<
+      number,
+      {
+        readonly timeId: number;
+        readonly openTime: string;
+        readonly closeTime: string;
+        readonly bookings: StaffFacilityBookingSummaryDTO[];
+      }
+    >();
+
+    for (const booking of daySummary.bookings) {
+      if (activeIds.has(booking.timeId)) continue;
+      const existing = groups.get(booking.timeId);
+      if (existing) {
+        existing.bookings.push(booking);
+      } else {
+        groups.set(booking.timeId, {
+          timeId: booking.timeId,
+          openTime: booking.openTime,
+          closeTime: booking.closeTime,
+          bookings: [booking],
+        });
+      }
+    }
+
+    return Array.from(groups.values()).sort((a, b) =>
+      a.openTime.localeCompare(b.openTime)
+    );
+  }, [daySummary, facility.timeSlots]);
 
   const checkedInCount = React.useMemo(() => {
     if (!daySummary) return 0;
@@ -307,6 +342,79 @@ export function StaffDayScheduleSheet({
                 </div>
               );
             })}
+
+            {/* คิวจองจากรอบเวลาเดิมที่ถูกเก็บเข้าคลังประวัติ (Soft-Archive) */}
+            {archivedSlotGroups.length > 0 ? (
+              <div className="space-y-2.5 pt-2">
+                <div className="flex items-center gap-1.5 font-primary text-xs font-semibold text-gold-800">
+                  <Archive className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>รอบเวลาเดิมที่มีคิวจองค้างอยู่ (เก็บประวัติ)</span>
+                </div>
+
+                {archivedSlotGroups.map((group) => (
+                  <div
+                    key={group.timeId}
+                    className="overflow-hidden rounded-xl border border-gold-300/80 bg-gold-50/40"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-gold-200/80 px-3.5 py-2">
+                      <div className="flex items-center gap-2">
+                        <Clock
+                          className="size-4 shrink-0 text-gold-700"
+                          aria-hidden="true"
+                        />
+                        <span className="font-primary text-sm font-semibold text-gold-900 tabular-nums">
+                          {group.openTime}–{group.closeTime} น.
+                        </span>
+                      </div>
+                      <span className="rounded-md bg-gold-100 px-2 py-0.5 font-secondary text-xs font-medium text-gold-900">
+                        รอบเวลาเดิม
+                      </span>
+                    </div>
+
+                    <ul className="divide-y divide-gold-200/50 bg-white">
+                      {group.bookings.map((booking) => {
+                        const badge = BOOKING_STATUS_BADGE[booking.status];
+                        return (
+                          <li key={booking.bookingId}>
+                            <Link
+                              href={buildCheckinSearchHref(booking.bookingCode)}
+                              className="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-blue-50/50 focus-visible:bg-blue-50/70 focus-visible:outline-none"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-primary text-xs font-bold text-brand-blue group-hover:underline tabular-nums">
+                                    {booking.bookingCode}
+                                  </span>
+                                  <StatusBadge
+                                    variant={badge.variant}
+                                    label={badge.label}
+                                    surface="pill"
+                                  />
+                                </div>
+                                <p className="truncate font-secondary text-xs font-medium text-slate-800">
+                                  {booking.userName}{" "}
+                                  <span className="font-normal text-slate-500 tabular-nums">
+                                    · {booking.headcount} คน
+                                  </span>
+                                </p>
+                              </div>
+
+                              <span className="inline-flex shrink-0 items-center gap-1 font-secondary text-xs font-medium text-slate-500 transition-colors group-hover:text-brand-blue">
+                                <span>เช็กอิน</span>
+                                <ArrowUpRight
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         )}
       </div>

@@ -286,6 +286,7 @@ export function StaffFacilityWorkspace({
         `/api/staff/facilities/${currentFacility.id}`,
         "PATCH",
         {
+          maxPlayers: values.maxPlayers,
           status: values.status,
           timeSlots: values.timeSlots,
           imageUrl: resolvedImageUrl,
@@ -527,7 +528,7 @@ export function StaffFacilityWorkspace({
           if (!isSubmittingForm) setSettingsSheetOpen(false);
         }}
         title="ตั้งค่าข้อมูลสนามและรอบเวลา"
-        description="จัดการช่วงเวลาเปิดให้บริการ สถานะสนาม และรูปภาพสนาม (ข้อมูลพื้นฐานและผู้ดูแลสนามสงวนสิทธิ์เฉพาะคณะกรรมการ)"
+        description="จัดการจำนวนผู้ใช้สูงสุด ช่วงเวลาเปิดให้บริการ สถานะสนาม และรูปภาพสนาม (ชื่อสนาม ประเภทกีฬา และผู้ดูแลสนามสงวนสิทธิ์เฉพาะคณะกรรมการ)"
         defaultWidth={540}
       >
         {settingsSheetOpen ? (

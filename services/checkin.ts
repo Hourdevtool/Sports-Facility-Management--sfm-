@@ -106,7 +106,12 @@ export async function getStaffCheckinDashboard(
       status: tb_facilities_time.status,
     })
     .from(tb_facilities_time)
-    .where(eq(tb_facilities_time.facility_id, facility.facility_id))
+    .where(
+      and(
+        eq(tb_facilities_time.facility_id, facility.facility_id),
+        eq(tb_facilities_time.is_archived, false),
+      ),
+    )
     .orderBy(asc(tb_facilities_time.open_time));
 
   // ช่วงเวลาวันนี้ (ปรับเพิ่มการแปลงเขตเวลา Asia/Bangkok ตามโครงสร้างข้อมูลใน DB)

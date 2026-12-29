@@ -312,7 +312,8 @@
           "03hhbtpvb0kmrpm81ehta8k42",
           "03hhbt2dx9k1falph4x5o4r34",
           "03hhbt2ehxcx35lnsdsb1kmob",
-          "03hhbt2f31cvo7fezkmgggyho"
+          "03hhbt2f31cvo7fezkmgggyho",
+          "03hi50eci8yhgagqwl51volac"
         ],
         "ui": {
           "x": 1373.6279,
@@ -1044,6 +1045,13 @@
         "name": "facility_id",
         "dataType": "INT",
         "options": 8
+      },
+      "03hi50eci8yhgagqwl51volac": {
+        "id": "03hi50eci8yhgagqwl51volac",
+        "tableId": "03hhbsvcvbre088eof3lx9ict",
+        "name": "is_archived",
+        "dataType": "BOOLEAN",
+        "options": 0
       }
     },
     "relationshipEntities": {

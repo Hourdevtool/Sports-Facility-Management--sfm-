@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import {
+  Archive,
   Clock,
-  Lock,
   Plus,
   Sparkles,
   Trash2,
@@ -161,11 +161,10 @@ export function FacilityTimeSlotsEditor({
   };
 
   const handleApplyGenerator = (mode: "append" | "replace") => {
-    // สร้างช่วงเวลาจากตัวช่วยอัตโนมัติแบบเพิ่มต่อหรือแทนที่ช่วงที่ยังไม่มีการจอง
+    // สร้างช่วงเวลาจากตัวช่วยอัตโนมัติแบบเพิ่มต่อหรือแทนที่ทั้งหมด (รอบเก่าที่มีประวัติจองจะถูก Soft-Archive อัตโนมัติเมื่อบันทึก)
     if (!canEditSchedule || generatedPreview.length === 0) return;
 
-    const baseSlots =
-      mode === "replace" ? slots.filter((slot) => slot.hasBookings) : [...slots];
+    const baseSlots = mode === "replace" ? [] : [...slots];
 
     const merged: EditableFacilityTimeSlot[] = [...baseSlots];
     let addedCount = 0;
@@ -217,8 +216,8 @@ export function FacilityTimeSlotsEditor({
   };
 
   const handleDeleteSlot = (slot: EditableFacilityTimeSlot) => {
-    // ลบช่วงเวลาที่ยังไม่มีประวัติการจองและยังคงเหลืออย่างน้อย 1 ช่วง
-    if (!canEditSchedule || slot.hasBookings || slots.length <= 1) return;
+    // นำช่วงเวลาออกจากตารางปัจจุบันโดยคงเหลืออย่างน้อย 1 ช่วง (หากมีประวัติการจอง ระบบจะเก็บเข้าคลังประวัติอัตโนมัติเมื่อบันทึก)
+    if (!canEditSchedule || slots.length <= 1) return;
     onChange(slots.filter((item) => item.clientKey !== slot.clientKey));
   };
 
@@ -457,7 +456,7 @@ export function FacilityTimeSlotsEditor({
                 onClick={() => handleApplyGenerator("replace")}
                 className="h-8 rounded-md px-3 text-xs"
               >
-                {bookedCount > 0 ? "แทนที่ช่วงที่ลบได้" : "ใช้ชุดรอบนี้แทน"}
+                {bookedCount > 0 ? "ใช้ชุดรอบใหม่ (เก็บรอบเก่าไว้)" : "ใช้ชุดรอบนี้แทน"}
               </Button>
             </div>
           </div>
@@ -474,8 +473,7 @@ export function FacilityTimeSlotsEditor({
             slot.openTime,
             slot.closeTime
           );
-          const canDelete =
-            canEditSchedule && !slot.hasBookings && slots.length > 1;
+          const canDelete = canEditSchedule && slots.length > 1;
 
           return (
             <div
@@ -570,32 +568,37 @@ export function FacilityTimeSlotsEditor({
                   <span>{slot.isActive ? "เปิดรับจอง" : "ปิดชั่วคราว"}</span>
                 </button>
 
-                {/* Delete or Booking Lock */}
+                {/* Remove / Archive action */}
                 {canEditSchedule ? (
-                  slot.hasBookings ? (
-                    <span
-                      title="มีประวัติการจองเชื่อมอยู่ ลบไม่ได้ (ปิดชั่วคราวได้)"
-                      aria-label="ช่วงเวลานี้มีประวัติการจอง จึงลบออกไม่ได้"
-                      className="inline-flex size-8 items-center justify-center rounded-md border border-gold-300 bg-gold-50 text-gold-700"
-                    >
-                      <Lock className="size-3.5" aria-hidden="true" />
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!canDelete}
-                      onClick={() => handleDeleteSlot(slot)}
-                      title={
-                        slots.length <= 1
-                          ? "ต้องมีอย่างน้อย 1 ช่วงเวลา"
+                  <button
+                    type="button"
+                    disabled={!canDelete}
+                    onClick={() => handleDeleteSlot(slot)}
+                    title={
+                      slots.length <= 1
+                        ? "ต้องมีอย่างน้อย 1 ช่วงเวลา"
+                        : slot.hasBookings
+                          ? "นำออกจากตารางปัจจุบัน (ระบบจะเก็บรอบเดิมไว้ในประวัติการจอง)"
                           : `ลบช่วงเวลาที่ ${index + 1}`
-                      }
-                      aria-label={`ลบช่วงเวลาที่ ${index + 1}`}
-                      className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-red-50 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
-                    >
+                    }
+                    aria-label={
+                      slot.hasBookings
+                        ? `เก็บช่วงเวลาที่ ${index + 1} เข้าคลังประวัติ`
+                        : `ลบช่วงเวลาที่ ${index + 1}`
+                    }
+                    className={cn(
+                      "inline-flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent",
+                      slot.hasBookings
+                        ? "border border-gold-300 bg-gold-50 text-gold-800 hover:bg-gold-100"
+                        : "text-slate-400 hover:bg-red-50 hover:text-destructive disabled:hover:text-slate-400"
+                    )}
+                  >
+                    {slot.hasBookings ? (
+                      <Archive className="size-3.5" aria-hidden="true" />
+                    ) : (
                       <Trash2 className="size-3.5" aria-hidden="true" />
-                    </button>
-                  )
+                    )}
+                  </button>
                 ) : null}
               </div>
 
@@ -611,7 +614,7 @@ export function FacilityTimeSlotsEditor({
                 </p>
               ) : slot.hasBookings ? (
                 <p className="pl-8 font-secondary text-xs text-gold-800">
-                  ช่วงนี้มีประวัติการจองเชื่อมอยู่ แนะนำให้สลับเป็น &ldquo;ปิดชั่วคราว&rdquo; แทนการลบ
+                  ช่วงนี้มีประวัติการจองเชื่อมอยู่ — หากปรับเวลาหรือนำออก ระบบจะเก็บรอบเดิมไว้ในประวัติโดยไม่กระทบคิวจองเก่า
                 </p>
               ) : null}
             </div>
