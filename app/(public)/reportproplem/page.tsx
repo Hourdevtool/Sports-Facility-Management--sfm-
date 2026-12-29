@@ -1,13 +1,23 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { ReportAmbientBalls } from "@/app/components/report/ReportAmbientBalls";
 import { ReportWorkspace } from "@/app/components/report/ReportWorkspace";
+import { listPublicFacilityOptions } from "@/services/facilties";
 
 export const metadata: Metadata = {
   title: "แจ้งปัญหา & อัปโหลดรูปถ่าย | SFM",
   description:
     "แจ้งปัญหาข้อขัดข้องของสนามกีฬาและอุปกรณ์ พร้อมอัปโหลดรูปถ่ายและติดตามสถานะการซ่อมบำรุง",
 };
+
+async function ReportContent() {
+  // ดึงรายการสนามจริงจากฐานข้อมูลฝั่งเซิร์ฟเวอร์สำหรับหน้าแจ้งปัญหา
+  const result = await listPublicFacilityOptions();
+  const facilities = result.ok ? result.data : [];
+
+  return <ReportWorkspace facilities={facilities} />;
+}
 
 export default function ReportPage() {
   // หน้าแจ้งปัญหาสนามกีฬาและอุปกรณ์ พร้อมพื้นหลังตกแต่งและพื้นที่ทำงานแจ้งซ่อม
@@ -55,7 +65,15 @@ export default function ReportPage() {
       </div>
 
       <div className="relative mx-auto w-full max-w-[1280px] px-4 sm:px-8 lg:px-10">
-        <ReportWorkspace />
+        <Suspense
+          fallback={
+            <div className="mx-auto w-full max-w-[720px] rounded-[22px] border border-slate-100 bg-white p-7 text-center font-secondary text-sm text-slate-500 shadow-[0_4px_24px_rgba(15,23,42,0.04)]">
+              กำลังโหลดข้อมูลแบบฟอร์มแจ้งปัญหา...
+            </div>
+          }
+        >
+          <ReportContent />
+        </Suspense>
       </div>
     </main>
   );
