@@ -7,10 +7,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   Building2,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   FileSpreadsheet,
   MapPin,
   MoreHorizontal,
@@ -42,13 +38,7 @@ import {
   GuidedSearchInput,
   type GuidedSearchSuggestion,
 } from "@/app/components/ui/GuidedSearchInput";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/app/components/ui/select";
+import { QueueLedgerPagination } from "@/app/components/ui/QueueLedger";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { SlideOverSheet } from "@/app/components/ui/SlideOverSheet";
 import { StatusBadge } from "@/app/components/ui/StatusBadge";
@@ -1698,102 +1688,21 @@ export function AccountManagementWorkspace({
                 })}
               </div>
 
-              {/* Full shadcn Data Table Pagination Footer */}
-              <div className="flex flex-col gap-3 border-t border-slate-200/90 bg-slate-50/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="font-secondary text-xs text-slate-500 tabular-nums">
-                  เลือกแล้ว{" "}
-                  <span className="font-semibold text-slate-800">
-                    {validSelectedIds.size}
-                  </span>{" "}
-                  จาก{" "}
-                  <span className="font-semibold text-slate-800">
-                    {filteredAccounts.length}
-                  </span>{" "}
-                  แถว
-                </p>
-
-                <div className="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
-                  {/* Rows per page */}
-                  <div className="flex items-center gap-2">
-                    <span className="font-secondary text-xs text-slate-500">
-                      แถวต่อหน้า
-                    </span>
-                    <Select
-                      value={String(pageSize)}
-                      onValueChange={(value) => {
-                        const parsed = Number(value);
-                        if (!Number.isNaN(parsed) && parsed > 0) {
-                          setPageSize(parsed);
-                          setCurrentPage(1);
-                        }
-                      }}
-                    >
-                      <SelectTrigger
-                        aria-label="จำนวนแถวต่อหน้า"
-                        className="h-8 w-[68px] rounded-md border-slate-200 bg-white px-2.5 text-xs tabular-nums"
-                      >
-                        <SelectValue>{pageSize}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent align="end">
-                        {PAGE_SIZE_OPTIONS.map((size) => (
-                          <SelectItem key={size} value={String(size)}>
-                            {size}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Page indicator + First / Prev / Next / Last */}
-                  <div className="flex items-center gap-3">
-                    <span className="font-secondary text-xs font-medium text-slate-700 tabular-nums">
-                      หน้า {safeCurrentPage} จาก {totalPages}
-                    </span>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={safeCurrentPage <= 1}
-                        onClick={() => setCurrentPage(1)}
-                        aria-label="ไปหน้าแรก"
-                        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-45"
-                      >
-                        <ChevronsLeft className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={safeCurrentPage <= 1}
-                        onClick={() => setCurrentPage(safeCurrentPage - 1)}
-                        aria-label="หน้าก่อนหน้า"
-                        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-45"
-                      >
-                        <ChevronLeft className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={safeCurrentPage >= totalPages}
-                        onClick={() => setCurrentPage(safeCurrentPage + 1)}
-                        aria-label="หน้าถัดไป"
-                        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-45"
-                      >
-                        <ChevronRight className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={safeCurrentPage >= totalPages}
-                        onClick={() => setCurrentPage(totalPages)}
-                        aria-label="ไปหน้าสุดท้าย"
-                        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-45"
-                      >
-                        <ChevronsRight
-                          className="size-3.5"
-                          aria-hidden="true"
-                        />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              {/* Shared Pagination Footer */}
+              <QueueLedgerPagination
+                currentPage={safeCurrentPage}
+                totalItems={filteredAccounts.length}
+                pageSize={pageSize}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setCurrentPage(1);
+                }}
+                isLoading={isSubmitting}
+                itemUnit="บัญชี"
+                className="sm:px-4"
+              />
             </>
           )}
         </section>

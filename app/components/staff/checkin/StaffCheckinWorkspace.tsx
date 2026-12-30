@@ -8,10 +8,11 @@ import {
   CheckCircle2,
   Clock,
   Hourglass,
+  Phone,
   RefreshCw,
   Search,
   UserPlus,
-  X,
+  Users,
 } from "lucide-react";
 
 import { KpiMetricStrip } from "@/app/components/dashboard/kit/KpiMetricStrip";
@@ -27,6 +28,16 @@ import {
   GuidedSearchInput,
   type GuidedSearchSuggestion,
 } from "@/app/components/ui/GuidedSearchInput";
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack,
+} from "@/app/components/ui/progress";
+import {
+  QueueLedgerTabs,
+  QueueLedgerToolbar,
+  type QueueLedgerTabItem,
+} from "@/app/components/ui/QueueLedger";
 import {
   Select,
   SelectContent,
@@ -48,7 +59,6 @@ import {
   getCurrentActiveSlot,
   isBookingOverdue,
   sortBookingsForCounter,
-  STATUS_FILTER_OPTIONS,
   verifyBookingCodeForFacility,
 } from "@/lib/checkin/helpers";
 import { runWithViewTransition } from "@/lib/checkin/transitions";
@@ -72,17 +82,6 @@ export interface StaffCheckinWorkspaceProps {
 }
 
 type WorkspaceLoadState = "loading" | "ready" | "redirecting" | "error";
-
-function isStaffBookingFilterStatus(
-  value: unknown
-): value is StaffBookingFilterStatus {
-  return (
-    value === "all" ||
-    value === "pending" ||
-    value === "checked_in" ||
-    value === "cancelled"
-  );
-}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -224,18 +223,6 @@ export function StaffCheckinWorkspace({
     [currentFacility, referenceMinutes]
   );
 
-  const activeSlotOccupancy = React.useMemo(
-    () =>
-      activeSlot && currentFacility
-        ? computeSlotOccupancy(
-            facilityBookings,
-            activeSlot.timeSlotId,
-            currentFacility.maxPlayers
-          )
-        : null,
-    [activeSlot, currentFacility, facilityBookings]
-  );
-
   const overduePendingCount = React.useMemo(
     () =>
       currentFacility
@@ -364,15 +351,6 @@ export function StaffCheckinWorkspace({
       })) ?? []),
     ],
     [currentFacility]
-  );
-
-  const statusFilterItems = React.useMemo(
-    () =>
-      STATUS_FILTER_OPTIONS.map((option) => ({
-        value: option.value,
-        label: option.label,
-      })),
-    []
   );
 
   const detailBooking = React.useMemo(
@@ -732,250 +710,203 @@ export function StaffCheckinWorkspace({
   const isViewingActiveSlotOnly =
     activeSlot !== null && timeSlotFilter === activeSlot.timeSlotId;
 
+  const statusTabs: readonly QueueLedgerTabItem<StaffBookingFilterStatus>[] = [
+    { value: "all", label: "ทั้งหมด", count: facilityBookings.length },
+    {
+      value: "pending",
+      label: "รอเช็กอิน",
+      count: kpiSummary.pendingCount,
+      badgeText:
+        overduePendingCount > 0 ? `เลยเวลา ${overduePendingCount}` : undefined,
+      badgeTone: "danger",
+    },
+    { value: "checked_in", label: "เช็กอินแล้ว", count: kpiSummary.checkedInCount },
+    { value: "cancelled", label: "ยกเลิก", count: kpiSummary.cancelledCount },
+  ];
+
+  const slotOccupancyList = currentFacility.timeSlots
+    .filter((slot) => slot.isActive)
+    .map((slot) => ({
+      slot,
+      occupancy: computeSlotOccupancy(
+        facilityBookings,
+        slot.timeSlotId,
+        currentFacility.maxPlayers,
+      ),
+      isCurrent: activeSlot?.timeSlotId === slot.timeSlotId,
+    }));
+
+  const inspectorBooking =
+    (highlightedBookingId !== null
+      ? filteredBookings.find((b) => b.bookingId === highlightedBookingId)
+      : null) ??
+    filteredBookings[0] ??
+    null;
+
   return (
     <main
       id="dashboard-main"
       tabIndex={-1}
-      className="flex min-h-full flex-col bg-white pb-20 focus:outline-none md:pb-0"
+      className="flex min-h-dvh flex-col bg-white pb-20 focus:outline-none md:pb-0 xl:flex-row"
     >
-      {/* Grounded Header & 3-KPI Band */}
-      <div className="border-b border-slate-200/80 bg-slate-50/70">
-        <StaffCheckinHeader
-          staff={dashboard.staff}
-          facility={currentFacility}
-          dateLabel={dateLabel}
-          onOpenOnsiteRegistration={handleOpenOnsiteRegistration}
+      {/* Left Full-Bleed Queue Workbench */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Grounded Header & 3-KPI Band */}
+        <div className="border-b border-slate-200/80 bg-slate-50/70">
+          <StaffCheckinHeader
+            staff={dashboard.staff}
+            facility={currentFacility}
+            dateLabel={dateLabel}
+            onOpenOnsiteRegistration={handleOpenOnsiteRegistration}
+          />
+
+          <div className="px-5 pb-4 sm:px-8 sm:pb-5">
+            <KpiMetricStrip
+              items={kpiItems}
+              compactMobile
+              ariaLabel="ตัวชี้วัดการเช็กอินวันนี้เฉพาะสนามที่ดูแล"
+              className="rounded-lg shadow-none"
+            />
+          </div>
+        </div>
+
+        {/* Underline Status Tabs */}
+        <QueueLedgerTabs
+          tabs={statusTabs}
+          value={statusFilter}
+          onValueChange={(nextStatus) =>
+            runWithViewTransition(() => {
+              setStatusFilter(nextStatus);
+              setVerificationState(null);
+            })
+          }
+          ariaLabel="กรองตามสถานะการเช็กอิน"
+          countText={`แสดง ${filteredBookings.length} จาก ${facilityBookings.length} รายการ`}
+          showReset={hasActiveFilters}
+          onReset={handleResetFilters}
+          resetLabel="ล้างตัวกรอง"
         />
 
-        <div className="mx-auto w-full max-w-[1440px] px-4 pb-4 sm:px-8 sm:pb-5 lg:px-10">
-          <KpiMetricStrip
-            items={kpiItems}
-            compactMobile
-            ariaLabel="ตัวชี้วัดการเช็กอินวันนี้เฉพาะสนามที่ดูแล"
-            className="rounded-lg shadow-none"
-          />
-        </div>
-      </div>
-
-      {/* Main Content: Active Slot Bar + Unified Search/Filter Toolbar + Table */}
-      <div className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 py-4 focus:outline-none sm:px-8 sm:py-6 lg:px-10">
-        {activeSlot && activeSlotOccupancy ? (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                aria-pressed={isViewingActiveSlotOnly}
-                onClick={() =>
-                  runWithViewTransition(() => {
-                    setVerificationState(null);
-                    setTimeSlotFilter(
-                      isViewingActiveSlotOnly ? "all" : activeSlot.timeSlotId
-                    );
-                  })
+        {/* Hairline Search & Slot Filter Toolbar */}
+        <QueueLedgerToolbar>
+          <div className="min-w-[220px] flex-1">
+            <GuidedSearchInput
+              inputRef={searchInputRef}
+              value={searchQuery}
+              onChange={(nextValue) => {
+                setSearchQuery(nextValue);
+                if (
+                  verificationState &&
+                  nextValue.trim().toUpperCase() !==
+                    verificationState.query.toUpperCase()
+                ) {
+                  setVerificationState(null);
                 }
-                className={cn(
-                  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-secondary text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40",
-                  isViewingActiveSlotOnly
-                    ? "border-brand-blue bg-brand-blue text-white"
-                    : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
-                )}
-              >
-                <Clock className="size-3.5" aria-hidden="true" />
-                <span className="tabular-nums">
-                  เฉพาะรอบปัจจุบัน ({activeSlot.label})
-                </span>
-              </button>
-
-              <div className="flex items-center gap-2">
-                <span className="font-secondary text-xs text-slate-700 tabular-nums">
-                  ความจุรอบนี้{" "}
-                  <strong className="font-semibold text-slate-950">
-                    {activeSlotOccupancy.usedPlayers}/
-                    {activeSlotOccupancy.maxPlayers}
-                  </strong>{" "}
-                  คน (ว่าง{" "}
-                  <strong className="font-semibold text-emerald-700">
-                    {activeSlotOccupancy.remainingPlayers}
-                  </strong>{" "}
-                  คน)
-                </span>
-                <div
-                  role="progressbar"
-                  aria-valuenow={activeSlotOccupancy.occupancyPercent}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="ความจุผู้เข้าใช้งานรอบปัจจุบัน"
-                  className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200"
-                >
-                  <div
-                    className={cn(
-                      "sfm-bar-reveal h-full rounded-full transition-[width] duration-300",
-                      activeSlotOccupancy.occupancyPercent >= 90
-                        ? "bg-destructive"
-                        : activeSlotOccupancy.occupancyPercent >= 70
-                          ? "bg-gold-500"
-                          : "bg-brand-blue"
-                    )}
-                    style={{
-                      width: `${activeSlotOccupancy.occupancyPercent}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="warning" className="gap-1.5 px-2.5 py-1">
-                <Clock className="size-3.5" aria-hidden="true" />
-                <span className="tabular-nums">
-                  เช็กอินภายใน {currentFacility.checkinGraceMinutes} นาที
-                </span>
-              </Badge>
-            </div>
+              }}
+              placeholder="ค้นหารหัสจอง ชื่อผู้จอง หรือเบอร์โทร"
+              ariaLabel="ค้นหาและตรวจสอบรหัสการจอง"
+              shortcutHint="/"
+              trailingAction={
+                searchQuery.trim().length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="xs"
+                    onClick={() => handleVerifyQuery(searchQuery)}
+                    className="h-7 px-2.5 font-semibold"
+                  >
+                    ตรวจรหัส
+                  </Button>
+                ) : undefined
+              }
+              hints={searchHints}
+              hintsLabel="ตัวอย่างรหัสจองในสนามนี้"
+              suggestions={searchSuggestions}
+              onSelectSuggestion={handleSelectSuggestion}
+              onSubmitQuery={handleVerifyQuery}
+              className="[&>div:first-child]:min-h-11 [&>div:first-child]:rounded-[6px] [&>div:first-child]:border-slate-200 [&>div:first-child]:bg-white xl:[&>div:first-child]:min-h-9"
+            />
           </div>
-        ) : null}
 
-        {/* Unified Toolbar */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-1 flex-wrap items-center gap-2.5">
-            <div className="w-full sm:max-w-md">
-              <GuidedSearchInput
-                inputRef={searchInputRef}
-                value={searchQuery}
-                onChange={(nextValue) => {
-                  setSearchQuery(nextValue);
-                  if (
-                    verificationState &&
-                    nextValue.trim().toUpperCase() !==
-                      verificationState.query.toUpperCase()
-                  ) {
-                    setVerificationState(null);
-                  }
-                }}
-                placeholder="ค้นหารหัสจอง ชื่อผู้จอง หรือเบอร์โทร"
-                ariaLabel="ค้นหาและตรวจสอบรหัสการจอง"
-                shortcutHint="/"
-                trailingAction={
-                  searchQuery.trim().length > 0 ? (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="xs"
-                      onClick={() => handleVerifyQuery(searchQuery)}
-                      className="h-7 px-2.5 font-semibold"
-                    >
-                      ตรวจรหัส
-                    </Button>
-                  ) : undefined
-                }
-                hints={searchHints}
-                hintsLabel="ตัวอย่างรหัสจองในสนามนี้"
-                suggestions={searchSuggestions}
-                onSelectSuggestion={handleSelectSuggestion}
-                onSubmitQuery={handleVerifyQuery}
-              />
-            </div>
+          {activeSlot ? (
+            <button
+              type="button"
+              aria-pressed={isViewingActiveSlotOnly}
+              onClick={() =>
+                runWithViewTransition(() => {
+                  setVerificationState(null);
+                  setTimeSlotFilter(
+                    isViewingActiveSlotOnly ? "all" : activeSlot.timeSlotId,
+                  );
+                })
+              }
+              className={cn(
+                "inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] border px-3 font-secondary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 xl:h-9",
+                isViewingActiveSlotOnly
+                  ? "border-brand-blue bg-brand-blue text-white"
+                  : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50",
+              )}
+            >
+              <Clock className="size-3.5" aria-hidden="true" />
+              <span className="tabular-nums">
+                รอบปัจจุบัน ({activeSlot.label})
+              </span>
+            </button>
+          ) : null}
 
-            <Select
-              value={statusFilter}
-              items={statusFilterItems}
-              onValueChange={(nextValue) => {
-                if (isStaffBookingFilterStatus(nextValue)) {
+          <Select
+            value={String(timeSlotFilter)}
+            items={slotFilterItems}
+            onValueChange={(nextValue) => {
+              if (nextValue === "all") {
+                runWithViewTransition(() => {
+                  setTimeSlotFilter("all");
+                  setVerificationState(null);
+                });
+              } else if (typeof nextValue === "string") {
+                const parsed = Number(nextValue);
+                if (!Number.isNaN(parsed)) {
                   runWithViewTransition(() => {
-                    setStatusFilter(nextValue);
+                    setTimeSlotFilter(parsed);
                     setVerificationState(null);
                   });
                 }
-              }}
-            >
-              <SelectTrigger
-                aria-label="กรองตามสถานะการจอง"
-                className="min-h-11 min-w-[148px] border-slate-200 bg-white text-slate-800 sm:min-h-9"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {STATUS_FILTER_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={String(timeSlotFilter)}
-              items={slotFilterItems}
-              onValueChange={(nextValue) => {
-                if (nextValue === "all") {
-                  runWithViewTransition(() => {
-                    setTimeSlotFilter("all");
-                    setVerificationState(null);
-                  });
-                } else if (typeof nextValue === "string") {
-                  const parsed = Number(nextValue);
-                  if (!Number.isNaN(parsed)) {
-                    runWithViewTransition(() => {
-                      setTimeSlotFilter(parsed);
-                      setVerificationState(null);
-                    });
-                  }
-                }
-              }}
-            >
-              <SelectTrigger
-                aria-label="กรองตามรอบเวลา"
-                className="min-h-11 min-w-[160px] border-slate-200 bg-white text-slate-800 sm:min-h-9"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start" className="min-w-[200px]">
-                {slotFilterItems.map((slot) => (
-                  <SelectItem key={slot.value} value={slot.value}>
-                    {slot.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {hasActiveFilters ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleResetFilters}
-                className="min-h-11 rounded-lg px-3 text-xs text-slate-700 sm:min-h-9"
-              >
-                <span>รีเซ็ต</span>
-                <X className="size-3.5" aria-hidden="true" />
-              </Button>
-            ) : null}
-          </div>
-
-          <span
-            role="status"
-            aria-live="polite"
-            className="font-secondary text-xs text-slate-600 tabular-nums"
+              }
+            }}
           >
-            แสดง {filteredBookings.length} จาก {facilityBookings.length} รายการ
-          </span>
-        </div>
+            <SelectTrigger
+              aria-label="กรองตามรอบเวลา"
+              className="h-11 min-w-[160px] rounded-[6px] border-slate-200 bg-white px-3 font-secondary text-xs text-slate-800 xl:h-9"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end" className="min-w-[200px]">
+              {slotFilterItems.map((slot) => (
+                <SelectItem key={slot.value} value={slot.value}>
+                  {slot.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </QueueLedgerToolbar>
 
         {/* Inline Verification Result */}
         {verificationResult ? (
-          <StaffCheckinVerificationBanner
-            result={verificationResult}
-            currentFacilityName={currentFacility.facilityName}
-            checkInButtonRef={checkInButtonRef}
-            onCheckIn={handleCheckIn}
-            onOpenDetail={(booking) => setDetailBookingId(booking.bookingId)}
-            onDismiss={() =>
-              runWithViewTransition(() => setVerificationState(null))
-            }
-          />
+          <div className="border-b border-slate-200/80 bg-white px-5 py-3 sm:px-8">
+            <StaffCheckinVerificationBanner
+              result={verificationResult}
+              currentFacilityName={currentFacility.facilityName}
+              checkInButtonRef={checkInButtonRef}
+              onCheckIn={handleCheckIn}
+              onOpenDetail={(booking) => setDetailBookingId(booking.bookingId)}
+              onDismiss={() =>
+                runWithViewTransition(() => setVerificationState(null))
+              }
+            />
+          </div>
         ) : null}
 
-        {/* Responsive Booking List / Table */}
+        {/* Full-Bleed Hairline Check-In Queue */}
         <StaffCheckinTable
           bookings={filteredBookings}
           highlightedBookingId={highlightedBookingId}
@@ -983,11 +914,185 @@ export function StaffCheckinWorkspace({
           graceMinutes={currentFacility.checkinGraceMinutes}
           referenceMinutes={referenceMinutes}
           hasActiveFilters={hasActiveFilters}
+          fullBleed
           onResetFilters={handleResetFilters}
           onCheckIn={handleCheckIn}
           onOpenDetail={(booking) => setDetailBookingId(booking.bookingId)}
         />
       </div>
+
+      {/* Right Docked Slot Occupancy & Quick Check-In Inspector (Desktop xl+) */}
+      <aside
+        aria-label="ภาพรวมความจุรอบเวลาและรายละเอียดคิว"
+        className="hidden shrink-0 border-l border-slate-200/80 bg-slate-50 xl:sticky xl:top-0 xl:flex xl:h-dvh xl:w-[390px] xl:flex-col xl:overflow-y-auto 2xl:w-[430px]"
+      >
+        <div className="flex-1 divide-y divide-slate-200/80">
+          {/* Section 1: Today's Time-Slot Capacity */}
+          <div className="space-y-3 px-6 py-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-primary text-sm font-bold text-slate-950">
+                ความจุแต่ละรอบเวลาวันนี้
+              </h2>
+              <Badge variant="warning" className="gap-1 px-2 py-0.5 text-xs">
+                <Clock className="size-3" aria-hidden="true" />
+                <span className="tabular-nums">
+                  สายไม่เกิน {currentFacility.checkinGraceMinutes} นาที
+                </span>
+              </Badge>
+            </div>
+
+            {slotOccupancyList.length === 0 ? (
+              <p className="rounded-[8px] border border-slate-200/80 bg-white px-3 py-3 font-secondary text-xs text-slate-600">
+                ยังไม่มีรอบเวลาที่เปิดให้บริการวันนี้
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {slotOccupancyList.map(({ slot, occupancy, isCurrent }) => {
+                  const isFilteredSlot = timeSlotFilter === slot.timeSlotId;
+                  return (
+                    <li key={slot.timeSlotId}>
+                      <button
+                        type="button"
+                        aria-pressed={isFilteredSlot}
+                        onClick={() =>
+                          runWithViewTransition(() => {
+                            setVerificationState(null);
+                            setTimeSlotFilter(
+                              isFilteredSlot ? "all" : slot.timeSlotId,
+                            );
+                          })
+                        }
+                        className={cn(
+                          "w-full cursor-pointer space-y-1.5 rounded-[8px] border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue",
+                          isFilteredSlot
+                            ? "border-brand-blue bg-blue-50/70"
+                            : "border-slate-200/80 bg-white hover:border-slate-300",
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-primary text-xs font-bold text-slate-900 tabular-nums">
+                            <span>{slot.label}</span>
+                            {isCurrent ? (
+                              <span className="rounded-[4px] bg-blue-100 px-1.5 py-0.5 font-secondary text-[11px] font-semibold text-brand-blue">
+                                รอบนี้
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="font-secondary text-xs text-slate-700 tabular-nums">
+                            <strong className="font-primary font-bold text-slate-950">
+                              {occupancy.usedPlayers}/{occupancy.maxPlayers}
+                            </strong>{" "}
+                            คน
+                          </span>
+                        </div>
+                        <Progress
+                          value={occupancy.occupancyPercent}
+                          aria-label={`ความจุรอบ ${slot.label} ${occupancy.occupancyPercent}%`}
+                          className="gap-0"
+                        >
+                          <ProgressTrack className="h-1.5 bg-slate-100">
+                            <ProgressIndicator
+                              className={cn(
+                                occupancy.occupancyPercent >= 90
+                                  ? "bg-destructive"
+                                  : occupancy.occupancyPercent >= 70
+                                    ? "bg-amber-500"
+                                    : "bg-brand-blue",
+                              )}
+                            />
+                          </ProgressTrack>
+                        </Progress>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {/* Section 2: Quick Booking Preview */}
+          <div className="space-y-3 px-6 py-5">
+            <h2 className="font-primary text-sm font-bold text-slate-950">
+              ข้อมูลคิวล่าสุดในตัวกรอง
+            </h2>
+            {inspectorBooking ? (
+              <div className="space-y-3 rounded-[8px] border border-slate-200/80 bg-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-primary text-base font-bold text-slate-950 tabular-nums">
+                    {inspectorBooking.bookingCode}
+                  </span>
+                  <StatusBadge
+                    variant={
+                      BOOKING_STATUS_META[inspectorBooking.status].badgeVariant
+                    }
+                    label={BOOKING_STATUS_META[inspectorBooking.status].label}
+                    surface="pill"
+                  />
+                </div>
+                <dl className="divide-y divide-slate-100 font-secondary text-xs">
+                  <div className="flex items-center justify-between py-2">
+                    <dt className="text-slate-600">ผู้จอง</dt>
+                    <dd className="font-semibold text-slate-900">
+                      {inspectorBooking.bookerName}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between py-2">
+                    <dt className="text-slate-600">เบอร์โทร</dt>
+                    <dd className="inline-flex items-center gap-1 font-medium text-slate-900 tabular-nums">
+                      <Phone className="size-3 text-slate-400" aria-hidden="true" />
+                      {inspectorBooking.bookerPhone || "—"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between py-2">
+                    <dt className="text-slate-600">รูปแบบและจำนวน</dt>
+                    <dd className="inline-flex items-center gap-1 font-medium text-slate-900">
+                      <Users className="size-3 text-slate-400" aria-hidden="true" />
+                      {formatUsageSummary(
+                        inspectorBooking.usageType,
+                        inspectorBooking.playerCount,
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between py-2">
+                    <dt className="text-slate-600">รอบเวลา</dt>
+                    <dd className="font-medium text-slate-900 tabular-nums">
+                      {inspectorBooking.slotLabel}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="flex items-center gap-2 pt-1">
+                  {inspectorBooking.status === "pending" ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="full"
+                      onClick={() => handleCheckIn(inspectorBooking)}
+                      className="h-10 flex-1 gap-1.5 rounded-[6px] bg-brand-yellow font-primary text-xs font-bold text-slate-950 shadow-none hover:bg-brand-yellow/90"
+                    >
+                      <CheckCircle2 className="size-4" aria-hidden="true" />
+                      <span>ยืนยันเช็กอิน</span>
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="full"
+                    onClick={() => setDetailBookingId(inspectorBooking.bookingId)}
+                    className="h-10 flex-1 rounded-[6px] border-slate-200 bg-white font-primary text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    จัดการ / ดูรายละเอียด
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="rounded-[8px] border border-dashed border-slate-300 bg-white px-4 py-6 text-center font-secondary text-xs text-slate-600">
+                ไม่มีคิวในตัวกรองปัจจุบัน
+              </p>
+            )}
+          </div>
+        </div>
+      </aside>
 
       {/* Sticky Mobile Bottom Thumb Bar */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 py-2.5 md:hidden">

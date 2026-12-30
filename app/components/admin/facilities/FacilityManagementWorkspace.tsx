@@ -8,10 +8,6 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Clock,
   LayoutGrid,
   LayoutList,
@@ -46,6 +42,7 @@ import {
   GuidedSearchInput,
   type GuidedSearchSuggestion,
 } from "@/app/components/ui/GuidedSearchInput";
+import { QueueLedgerPagination } from "@/app/components/ui/QueueLedger";
 import {
   Select,
   SelectContent,
@@ -597,13 +594,6 @@ export function FacilityManagementWorkspace({
     drawerMode.kind === "edit"
       ? "ปรับปรุงข้อมูลสนาม ช่วงเวลาเปิดให้บริการ รูปภาพ และเจ้าหน้าที่ดูแล"
       : "กรอกข้อมูลสนามกีฬาใหม่พร้อมกำหนดช่วงเวลาเปิดให้บริการและเจ้าหน้าที่ดูแล";
-
-  const rangeStart =
-    filteredFacilities.length === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1;
-  const rangeEnd = Math.min(
-    safeCurrentPage * pageSize,
-    filteredFacilities.length
-  );
 
   return (
     <div className="flex min-h-full flex-col bg-white">
@@ -1841,90 +1831,21 @@ export function FacilityManagementWorkspace({
               </div>
             )}
 
-            {/* Pagination Footer */}
-            <div className="flex flex-col gap-3 rounded-lg border border-slate-200/90 bg-slate-50/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="font-secondary text-xs text-slate-500 tabular-nums">
-                แสดง {rangeStart}–{rangeEnd} จาก {filteredFacilities.length}{" "}
-                สนาม
-              </p>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-                <div className="flex items-center gap-2">
-                  <span className="font-secondary text-xs text-slate-500">
-                    รายการต่อหน้า
-                  </span>
-                  <Select
-                    value={String(pageSize)}
-                    onValueChange={(value) => {
-                      if (value) {
-                        setPageSize(Number(value));
-                        setCurrentPage(1);
-                      }
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label="จำนวนรายการต่อหน้า"
-                      className="h-8 w-[70px] rounded-md border-slate-200 bg-white px-2.5 text-xs tabular-nums"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PAGE_SIZE_OPTIONS.map((size) => (
-                        <SelectItem key={size} value={String(size)}>
-                          {size}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(1)}
-                    disabled={safeCurrentPage <= 1}
-                    aria-label="หน้าแรก"
-                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <ChevronsLeft className="size-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCurrentPage((prev) => Math.max(1, prev - 1))
-                    }
-                    disabled={safeCurrentPage <= 1}
-                    aria-label="หน้าก่อนหน้า"
-                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <ChevronLeft className="size-3.5" aria-hidden="true" />
-                  </button>
-                  <span className="px-2 font-secondary text-xs font-medium text-slate-700 tabular-nums">
-                    {safeCurrentPage} / {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCurrentPage((prev) => Math.min(totalPages, prev + 1))
-                    }
-                    disabled={safeCurrentPage >= totalPages}
-                    aria-label="หน้าถัดไป"
-                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <ChevronRight className="size-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(totalPages)}
-                    disabled={safeCurrentPage >= totalPages}
-                    aria-label="หน้าสุดท้าย"
-                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <ChevronsRight className="size-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </div>
+            {/* Shared Pagination Footer */}
+            <QueueLedgerPagination
+              currentPage={safeCurrentPage}
+              totalItems={filteredFacilities.length}
+              pageSize={pageSize}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setCurrentPage(1);
+              }}
+              isLoading={isSubmitting}
+              itemUnit="สนาม"
+              className="rounded-lg border border-slate-200/90 sm:px-4"
+            />
           </section>
         )}
       </main>

@@ -39,7 +39,7 @@ export function StaffCheckinHeader({
 }: StaffCheckinHeaderProps) {
   // ส่วนหัวหน้าตรวจสอบการจองแบบกะทัดรัด แสดงสนามที่เจ้าหน้าที่รับผิดชอบและเมนูคู่มือหน้าเคาน์เตอร์
   return (
-    <header className="mx-auto w-full max-w-[1440px] px-4 py-4 sm:px-8 sm:py-5 lg:px-10">
+    <header className="w-full px-5 py-4 sm:px-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">

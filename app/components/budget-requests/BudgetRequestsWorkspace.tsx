@@ -12,12 +12,15 @@ import {
   Plus,
   RefreshCw,
   Trash2,
-  X,
+  Wrench,
   XCircle,
 } from "lucide-react";
 
 import { KpiMetricStrip } from "@/app/components/dashboard/kit/KpiMetricStrip";
-import { formatCurrencyTHB } from "@/app/components/staff/maintenance/maintenanceLabels";
+import {
+  formatCurrencyTHB,
+  formatThaiDateTime,
+} from "@/app/components/staff/maintenance/maintenanceLabels";
 import { Button, buttonVariants } from "@/app/components/ui/Button";
 import {
   GuidedSearchInput,
@@ -25,24 +28,18 @@ import {
   type GuidedSearchSuggestion,
 } from "@/app/components/ui/GuidedSearchInput";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/app/components/ui/select";
+  QueueLedger,
+  QueueLedgerList,
+  QueueLedgerPagination,
+  QueueLedgerRow,
+  QueueLedgerTabs,
+  QueueLedgerToolbar,
+  type QueueLedgerTabItem,
+} from "@/app/components/ui/QueueLedger";
 import {
   StatusBadge,
   type StatusBadgeVariant,
 } from "@/app/components/ui/StatusBadge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/app/components/ui/table";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/auth";
@@ -71,16 +68,6 @@ const STATUS_META: Readonly<
   APPROVED: { label: "อนุมัติแล้ว", variant: "active" },
   REJECTED: { label: "ไม่อนุมัติ", variant: "suspended" },
 };
-
-const STATUS_FILTER_OPTIONS: readonly {
-  readonly value: StatusFilter;
-  readonly label: string;
-}[] = [
-  { value: "ALL", label: "สถานะ: ทั้งหมด" },
-  { value: "PENDING", label: "รออนุมัติ" },
-  { value: "APPROVED", label: "อนุมัติแล้ว" },
-  { value: "REJECTED", label: "ไม่อนุมัติ" },
-];
 
 const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   staff: "เจ้าหน้าที่ดูแลสนาม",
@@ -120,6 +107,8 @@ export function BudgetRequestsWorkspace({
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const isDeletingRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -180,6 +169,16 @@ export function BudgetRequestsWorkspace({
     ];
   }, [data.items, data.summary]);
 
+  const statusTabs = useMemo<readonly QueueLedgerTabItem<StatusFilter>[]>(
+    () => [
+      { value: "ALL", label: "ทั้งหมด", count: data.summary.total },
+      { value: "PENDING", label: "รออนุมัติ", count: data.summary.pending },
+      { value: "APPROVED", label: "อนุมัติแล้ว", count: data.summary.approved },
+      { value: "REJECTED", label: "ไม่อนุมัติ", count: data.summary.rejected },
+    ],
+    [data.summary],
+  );
+
   const filteredItems = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase();
     const normalizedIdKeyword = keyword.replace(/^#/, "");
@@ -198,6 +197,13 @@ export function BudgetRequestsWorkspace({
       );
     });
   }, [data.items, searchQuery, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, pageSize, safePage]);
 
   const searchSuggestions = useMemo<readonly GuidedSearchSuggestion[]>(() => {
     const trimmed = searchQuery.trim();
@@ -223,14 +229,25 @@ export function BudgetRequestsWorkspace({
 
   const quickFilters = useMemo<readonly GuidedSearchQuickFilter[]>(
     () =>
-      STATUS_FILTER_OPTIONS.map((option) => ({
-        id: option.value,
-        label: option.label.replace("สถานะ: ", ""),
-        active: statusFilter === option.value,
-        onSelect: () => setStatusFilter(option.value),
+      statusTabs.map((tab) => ({
+        id: tab.value,
+        label: tab.label,
+        active: statusFilter === tab.value,
+        onSelect: () => {
+          setStatusFilter(tab.value);
+          setCurrentPage(1);
+        },
       })),
-    [statusFilter],
+    [statusFilter, statusTabs],
   );
+
+  const hasActiveFilters = statusFilter !== "ALL" || searchQuery.trim() !== "";
+
+  const resetFilters = () => {
+    setStatusFilter("ALL");
+    setSearchQuery("");
+    setCurrentPage(1);
+  };
 
   const handleRefresh = async (silent = false) => {
     setIsRefreshing(true);
@@ -246,7 +263,8 @@ export function BudgetRequestsWorkspace({
       } | null;
 
       if (!response.ok || !body?.ok || !body.data) {
-        const message = body?.message ?? "ไม่สามารถโหลดรายการคำขอเบิกงบประมาณได้";
+        const message =
+          body?.message ?? "ไม่สามารถโหลดรายการคำขอเบิกงบประมาณได้";
         setLoadError(message);
         if (!silent) notify.error(message);
         return;
@@ -302,10 +320,10 @@ export function BudgetRequestsWorkspace({
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-white">
-      {/* Grounded Header & Shared 3-KPI Band (Matches Check-In Workspace) */}
+    <QueueLedger className="min-h-dvh">
+      {/* Grounded Header & Shared 3-KPI Band */}
       <div className="border-b border-slate-200/80 bg-slate-50/70">
-        <header className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8 lg:px-10">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
           <div className="min-w-0">
             <h1 className="font-primary text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
               คำขอเบิกงบประมาณ
@@ -352,7 +370,7 @@ export function BudgetRequestsWorkspace({
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-[1440px] px-4 pb-4 sm:px-8 sm:pb-5 lg:px-10">
+        <div className="px-5 pb-4 sm:px-8 sm:pb-5">
           <KpiMetricStrip
             items={kpiItems}
             compactMobile
@@ -362,236 +380,208 @@ export function BudgetRequestsWorkspace({
         </div>
       </div>
 
-      {/* Shared GuidedSearchInput & Status Filter Toolbar */}
-      <div className="border-b border-slate-200/80 bg-white">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-8 lg:px-10">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-            <div className="w-full sm:max-w-md">
-              <GuidedSearchInput
-                inputRef={searchInputRef}
-                value={searchQuery}
-                onChange={(nextValue) => setSearchQuery(nextValue)}
-                placeholder="ค้นหารหัส #ID, ชื่อคำขอ หรือชื่อสิ่งของที่เบิก..."
-                ariaLabel="ค้นหารายการคำขอเบิกงบประมาณ"
-                shortcutHint="/"
-                quickFilters={quickFilters}
-                suggestions={searchSuggestions}
-                onSelectSuggestion={(suggestion) => {
-                  router.push(`/budget-requests/${suggestion.id}`);
-                }}
-              />
-            </div>
+      {/* Shared QueueLedger Underline Tabs */}
+      <QueueLedgerTabs
+        tabs={statusTabs}
+        value={statusFilter}
+        onValueChange={(nextStatus) => {
+          setStatusFilter(nextStatus);
+          setCurrentPage(1);
+        }}
+        ariaLabel="กรองตามสถานะคำขอเบิกงบประมาณ"
+        countText={
+          hasActiveFilters
+            ? `แสดง ${filteredItems.length}/${data.items.length}`
+            : `${data.items.length} รายการ`
+        }
+        showReset={hasActiveFilters}
+        onReset={resetFilters}
+      />
 
-            <Select
-              value={statusFilter}
-              items={STATUS_FILTER_OPTIONS}
-              onValueChange={(nextValue) => {
-                if (
-                  nextValue === "ALL" ||
-                  nextValue === "PENDING" ||
-                  nextValue === "APPROVED" ||
-                  nextValue === "REJECTED"
-                ) {
-                  setStatusFilter(nextValue);
-                }
-              }}
-            >
-              <SelectTrigger
-                aria-label="กรองตามสถานะคำขอเบิกงบประมาณ"
-                className="h-11 min-w-[140px] rounded-[6px] border-slate-200 bg-white px-3 font-secondary text-xs text-slate-800 xl:h-9"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent
-                align="end"
-                className="w-[var(--anchor-width)] rounded-[8px]"
-              >
-                {STATUS_FILTER_OPTIONS.map((option) => (
-                  <SelectItem
-                    key={option.value}
-                    value={option.value}
-                    className="py-2 text-xs font-normal"
-                  >
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span
-              aria-live="polite"
-              className="font-secondary text-xs text-slate-600 tabular-nums"
-            >
-              รายการทั้งหมด {filteredItems.length} รายการ
-            </span>
-            {statusFilter !== "ALL" || searchQuery.trim() !== "" ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setStatusFilter("ALL");
-                  setSearchQuery("");
-                }}
-                className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 font-primary text-xs font-semibold text-slate-700 hover:bg-slate-50 xl:h-8"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>ล้างตัวกรอง</span>
-              </button>
-            ) : null}
-          </div>
+      {/* Shared QueueLedger Toolbar */}
+      <QueueLedgerToolbar>
+        <div className="min-w-[220px] flex-1 sm:max-w-lg">
+          <GuidedSearchInput
+            inputRef={searchInputRef}
+            value={searchQuery}
+            onChange={(nextValue) => {
+              setSearchQuery(nextValue);
+              setCurrentPage(1);
+            }}
+            placeholder="ค้นหารหัส #ID, ชื่อคำขอ หรือชื่อสิ่งของที่เบิก..."
+            ariaLabel="ค้นหารายการคำขอเบิกงบประมาณ"
+            shortcutHint="/"
+            quickFilters={quickFilters}
+            suggestions={searchSuggestions}
+            onSelectSuggestion={(suggestion) => {
+              router.push(`/budget-requests/${suggestion.id}`);
+            }}
+            className="[&>div:first-child]:min-h-11 [&>div:first-child]:rounded-[6px] [&>div:first-child]:border-slate-200 [&>div:first-child]:bg-white xl:[&>div:first-child]:min-h-9"
+          />
         </div>
-      </div>
+      </QueueLedgerToolbar>
 
       {/* Load Error Banner */}
       {loadError ? (
         <div
           role="alert"
-          className="border-b border-red-200 bg-red-50/80 text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50/80 px-5 py-3 text-destructive sm:px-8"
         >
-          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-10">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="font-secondary text-xs font-medium">
-                {loadError}
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="auto"
-              onClick={() => void handleRefresh(false)}
-              className="h-10 rounded-[6px] border-red-300 bg-white px-3 font-primary text-xs font-semibold text-destructive hover:bg-red-100/60"
-            >
-              ลองโหลดใหม่
-            </Button>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="font-secondary text-xs font-medium">
+              {loadError}
+            </span>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="auto"
+            onClick={() => void handleRefresh(false)}
+            className="h-10 rounded-[6px] border-red-300 bg-white px-3 font-primary text-xs font-semibold text-destructive hover:bg-red-100/60"
+          >
+            ลองโหลดใหม่
+          </Button>
         </div>
       ) : null}
 
-      {/* Full-Width Ledger Table */}
+      {/* Hairline Queue List with Skeleton & Pagination */}
       <section
-        aria-label="ตารางรายการคำขอเบิกงบประมาณ"
-        aria-busy={isRefreshing}
-        className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-4 sm:px-8 sm:py-6 lg:px-10"
+        aria-label="รายการคำขอเบิกงบประมาณ"
+        className="flex flex-1 flex-col"
       >
-        {filteredItems.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-[10px] border border-slate-200/80 bg-slate-50/40 px-6 py-20 text-center">
+        {!isRefreshing && filteredItems.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
             <FileText
               className="h-7 w-7 text-slate-400"
               strokeWidth={1.65}
               aria-hidden="true"
             />
             <p className="mt-3 font-primary text-sm font-bold text-slate-900">
-              {statusFilter !== "ALL" || searchQuery.trim() !== ""
+              {hasActiveFilters
                 ? "ไม่พบคำขอเบิกงบประมาณที่ตรงกับตัวกรอง"
                 : "ยังไม่มีคำขอเบิกงบประมาณ"}
             </p>
             <p className="mt-1 max-w-sm font-secondary text-xs leading-relaxed text-slate-600">
-              {statusFilter !== "ALL" || searchQuery.trim() !== ""
+              {hasActiveFilters
                 ? "ลองเปลี่ยนคำค้นหาหรือล้างตัวกรองสถานะเพื่อดูรายการทั้งหมด"
-                : "กดปุ่ม \"เพิ่มรายการ\" ด้านบนเพื่อระบุรายการสิ่งของและส่งคำขออนุมัติงบประมาณ"}
+                : 'กดปุ่ม "เพิ่มรายการ" ด้านบนเพื่อระบุรายการสิ่งของและส่งคำขออนุมัติงบประมาณ'}
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-[10px] border border-slate-200/80 bg-white">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="px-5">รายการ</TableHead>
-                  <TableHead className="px-3 text-right">ขอใช้งบ</TableHead>
-                  <TableHead className="px-3 text-center">สถานะ</TableHead>
-                  <TableHead className="px-5 text-right">แก้ไข</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody
-                className={cn(
-                  "transition-opacity duration-150",
-                  isRefreshing && "opacity-60",
-                )}
-              >
-                {filteredItems.map((item) => {
-                  const statusMeta = STATUS_META[item.status];
-                  const canModify = item.status !== "APPROVED";
+          <QueueLedgerList
+            isLoading={isRefreshing && data.items.length === 0}
+            isRefreshing={isRefreshing}
+            className="flex-1"
+          >
+            {paginatedItems.map((item) => {
+              const statusMeta = STATUS_META[item.status];
+              const canModify = item.status !== "APPROVED";
 
-                  return (
-                    <TableRow
-                      key={item.requestId}
-                      onClick={() =>
-                        router.push(`/budget-requests/${item.requestId}`)
-                      }
-                      className="cursor-pointer"
-                    >
-                      <TableCell className="max-w-[460px] px-5">
-                        <div className="flex items-center gap-2">
-                          <span className="shrink-0 font-primary text-xs font-bold text-slate-500 tabular-nums">
-                            #{item.requestId}
+              return (
+                <QueueLedgerRow
+                  key={item.requestId}
+                  onClick={() =>
+                    router.push(`/budget-requests/${item.requestId}`)
+                  }
+                >
+                  {/* Left: #ID + Title + Linked Badge + Item Summary */}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="shrink-0 font-primary text-xs font-bold text-slate-500 tabular-nums">
+                        #{item.requestId}
+                      </span>
+                      <span className="min-w-0 max-w-full truncate font-primary text-sm font-bold text-slate-950">
+                        {item.title}
+                      </span>
+                      {item.linkedRepairId ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-secondary text-xs font-semibold text-brand-blue">
+                          <Wrench className="h-3 w-3" aria-hidden="true" />
+                          <span>งานซ่อม #{item.linkedRepairId}</span>
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-secondary text-xs text-slate-600">
+                      <span className="truncate">{summarizeItemsPreview(item)}</span>
+                      <span className="text-slate-300" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="tabular-nums">
+                        {formatThaiDateTime(item.createdAt)}
+                      </span>
+                      {isAdmin ? (
+                        <>
+                          <span className="text-slate-300" aria-hidden="true">
+                            ·
                           </span>
-                          <span className="truncate font-primary text-sm font-bold text-slate-950">
-                            {item.title}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate font-secondary text-xs text-slate-600">
-                          {summarizeItemsPreview(item)}
-                        </p>
-                      </TableCell>
+                          <span>{item.requesterName}</span>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
 
-                      <TableCell className="px-3 text-right font-primary text-sm font-bold text-slate-950 whitespace-nowrap tabular-nums">
-                        {formatCurrencyTHB(item.totalEstimatedAmount)}
-                      </TableCell>
-
-                      <TableCell className="px-3 text-center whitespace-nowrap">
-                        <StatusBadge
-                          variant={statusMeta.variant}
-                          label={statusMeta.label}
-                          surface="pill"
-                        />
-                      </TableCell>
-
-                      <TableCell
-                        className="px-5 text-right whitespace-nowrap"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        {canModify ? (
-                          <div className="inline-flex items-center gap-1">
-                            <Link
-                              href={`/budget-requests/${item.requestId}?edit=1`}
-                              aria-label={`แก้ไขคำขอเบิกงบ #${item.requestId}`}
-                              title="แก้ไขคำขอ"
-                              className="inline-flex size-10 items-center justify-center rounded-[6px] text-slate-600 transition-colors hover:bg-blue-50 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue xl:size-8"
-                            >
-                              <Pencil className="h-4 w-4" aria-hidden="true" />
-                            </Link>
-                            {!item.linkedRepairId ? (
-                              <button
-                                type="button"
-                                disabled={deletingId === item.requestId}
-                                onClick={() => void handleDeleteRequest(item)}
-                                aria-label={`ลบคำขอเบิกงบ #${item.requestId}`}
-                                title="ลบคำขอ"
-                                className="inline-flex size-10 cursor-pointer items-center justify-center rounded-[6px] text-slate-600 transition-colors hover:bg-red-50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-40 xl:size-8"
-                              >
-                                <Trash2
-                                  className="h-4 w-4"
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="font-secondary text-xs text-slate-400">
-                            —
-                          </span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                  {/* Right: Status Badge + Amount + Edit/Delete */}
+                  <div
+                    className="flex shrink-0 items-center justify-between gap-3 sm:justify-end"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <StatusBadge
+                      variant={statusMeta.variant}
+                      label={statusMeta.label}
+                      surface="pill"
+                    />
+                    <span className="min-w-[84px] text-right font-primary text-sm font-bold text-slate-950 tabular-nums">
+                      {formatCurrencyTHB(item.totalEstimatedAmount)}
+                    </span>
+                    {canModify ? (
+                      <div className="inline-flex items-center gap-0.5">
+                        <Link
+                          href={`/budget-requests/${item.requestId}?edit=1`}
+                          aria-label={`แก้ไขคำขอเบิกงบ #${item.requestId}`}
+                          title="แก้ไขคำขอ"
+                          className="inline-flex size-10 items-center justify-center rounded-[6px] text-slate-600 transition-colors hover:bg-blue-50 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue xl:size-8"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+                        {!item.linkedRepairId ? (
+                          <button
+                            type="button"
+                            disabled={deletingId === item.requestId}
+                            onClick={() => void handleDeleteRequest(item)}
+                            aria-label={`ลบคำขอเบิกงบ #${item.requestId}`}
+                            title="ลบคำขอ"
+                            className="inline-flex size-10 cursor-pointer items-center justify-center rounded-[6px] text-slate-600 transition-colors hover:bg-red-50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-40 xl:size-8"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="hidden w-8 text-center font-secondary text-xs text-slate-400 sm:inline-block">
+                        —
+                      </span>
+                    )}
+                  </div>
+                </QueueLedgerRow>
+              );
+            })}
+          </QueueLedgerList>
         )}
+
+        {filteredItems.length > 0 ? (
+          <QueueLedgerPagination
+            currentPage={safePage}
+            totalItems={filteredItems.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setCurrentPage(1);
+            }}
+            isLoading={isRefreshing}
+          />
+        ) : null}
       </section>
-    </div>
+    </QueueLedger>
   );
 }
