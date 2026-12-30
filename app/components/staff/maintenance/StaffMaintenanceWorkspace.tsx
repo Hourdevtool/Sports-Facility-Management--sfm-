@@ -40,6 +40,10 @@ import {
   ProgressTrack,
 } from "@/app/components/ui/progress";
 import {
+  QueueLedgerPagination,
+  QueueLedgerSkeleton,
+} from "@/app/components/ui/QueueLedger";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -188,6 +192,8 @@ export function StaffMaintenanceWorkspace({
 
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [showWorkflowGuide, setShowWorkflowGuide] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const selectedRepairId = urlSelectedId;
 
   const rowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
@@ -415,6 +421,13 @@ export function StaffMaintenanceWorkspace({
       filteredItems[0]
     );
   }, [filteredItems, selectedRepairId]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, pageSize, safePage]);
 
   const currentQueryString = searchParams.toString();
 
@@ -1182,14 +1195,16 @@ export function StaffMaintenanceWorkspace({
             </div>
           ) : (
             <>
-              {viewMode === "list" ? (
+              {isRefreshing && data.items.length === 0 ? (
+                <QueueLedgerSkeleton rows={6} />
+              ) : viewMode === "list" ? (
                 <ul
                   className={cn(
                     "divide-y divide-slate-100 transition-opacity duration-150",
                     isRefreshing && "opacity-60",
                   )}
                 >
-                  {filteredItems.map((item) => {
+                  {paginatedItems.map((item) => {
                     const effectiveStatus = getEffectiveRepairStatus(item);
                     const statusMeta = REPAIR_STATUS_META[effectiveStatus];
                     const severityMeta = REPAIR_SEVERITY_META[item.severityLevel];
@@ -1334,7 +1349,7 @@ export function StaffMaintenanceWorkspace({
                     isRefreshing && "opacity-60",
                   )}
                 >
-                  {filteredItems.map((item) => {
+                  {paginatedItems.map((item) => {
                     const effectiveStatus = getEffectiveRepairStatus(item);
                     const statusMeta = REPAIR_STATUS_META[effectiveStatus];
                     const severityMeta = REPAIR_SEVERITY_META[item.severityLevel];
@@ -1504,6 +1519,19 @@ export function StaffMaintenanceWorkspace({
                   })}
                 </ul>
               )}
+
+              <QueueLedgerPagination
+                currentPage={safePage}
+                totalItems={filteredItems.length}
+                pageSize={pageSize}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setCurrentPage(1);
+                }}
+                isLoading={isRefreshing}
+                className="mt-auto"
+              />
             </>
           )}
         </section>
