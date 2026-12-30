@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { NewsWorkspace } from "@/app/components/news/NewsWorkspace";
@@ -32,7 +33,7 @@ function NewsPageSkeleton() {
 }
 
 async function NewsFeedLoader() {
-  // ดึงรายการประกาศประชาสัมพันธ์ฝั่งผู้ใช้ทั่วไปจากฝั่ง Server
+  await connection();
   const result = await listPublicAnnouncements();
   const items = result.ok ? result.data : [];
 
