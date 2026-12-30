@@ -129,6 +129,7 @@ async function StaffMaintenanceDetailLoader({
   return (
     <main id="dashboard-main" className="flex-1 bg-white">
       <StaffMaintenanceDetailView
+        key={`${result.data.repairId}-${result.data.status}-${result.data.budgetRequestId ?? "none"}`}
         initialRepair={result.data}
         backQuery={backQuery}
       />

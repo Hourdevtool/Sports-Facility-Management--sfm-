@@ -122,7 +122,7 @@ export const SIDEBAR_MENUS_BY_ROLE: Readonly<
     {
       id: "staff-budget-requests",
       label: "คำขอเบิกงบประมาณ",
-      href: "/staff/budget-requests",
+      href: "/budget-requests",
       icon: "file-text",
     },
     {
@@ -163,6 +163,12 @@ export const SIDEBAR_MENUS_BY_ROLE: Readonly<
       label: "ตารางสนาม",
       href: "/coach/schedule",
       icon: "calendar",
+    },
+    {
+      id: "coach-budget-requests",
+      label: "คำขอเบิกงบประมาณ",
+      href: "/budget-requests",
+      icon: "file-text",
     },
     {
       id: "coach-announcements",

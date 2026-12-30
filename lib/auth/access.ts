@@ -23,12 +23,19 @@ export const ANNOUNCEMENT_ALLOWED_ROLES: readonly UserRole[] = [
   "coach",
 ];
 
+export const BUDGET_REQUEST_ALLOWED_ROLES: readonly UserRole[] = [
+  "admin",
+  "staff",
+  "coach",
+];
+
 // เส้นทางหลังบ้านที่ต้องล็อกอินและตรวจ role (หน้าใต้ app/(public) ปล่อยผ่านได้ทั้งหมด)
 export const PROTECTED_ROUTE_RULES: readonly RouteRule[] = [
   { prefix: "/admin", allowedRoles: ["admin"] },
   { prefix: "/staff", allowedRoles: ["staff", "admin"] },
   { prefix: "/coach", allowedRoles: ["coach", "admin"] },
   { prefix: "/announcements", allowedRoles: ANNOUNCEMENT_ALLOWED_ROLES },
+  { prefix: "/budget-requests", allowedRoles: BUDGET_REQUEST_ALLOWED_ROLES },
 ];
 
 // ตรวจสอบ path แบบตรงตัวหรือเป็น subpath (กัน /admin แมตช์กับ /administrator)
