@@ -73,8 +73,16 @@ const BUDGET_STATUS_META: Readonly<
   >
 > = {
   PENDING: {
-    label: "รอพิจารณาอนุมัติ",
+    label: "รอเหรัญญิกตรวจงบ",
+    badgeClass: "border-gold-300 bg-gold-50 text-gold-900",
+  },
+  TREASURER_VERIFIED: {
+    label: "รอประธานพิจารณา",
     badgeClass: "border-indigo-200 bg-indigo-50 text-indigo-900",
+  },
+  PENDING_CO_APPROVAL: {
+    label: "รอผู้ร่วมอนุมัติ (1/2)",
+    badgeClass: "border-blue-200 bg-blue-50 text-brand-blue",
   },
   APPROVED: {
     label: "อนุมัติงบแล้ว",

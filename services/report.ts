@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db/drizzle";
 import { tb_budgets } from "@/db/schema/budgets";
 import { tb_facilties } from "@/db/schema/facilities";
@@ -32,6 +32,8 @@ const VALID_STATUSES: ReadonlySet<RepairStatus> = new Set([
 
 const VALID_BUDGET_STATUSES: ReadonlySet<BudgetRequestStatus> = new Set([
   "PENDING",
+  "TREASURER_VERIFIED",
+  "PENDING_CO_APPROVAL",
   "APPROVED",
   "REJECTED",
 ]);
@@ -616,16 +618,38 @@ export async function updateStaffRepair(
         })
         .where(eq(tb_repairs.repair_id, repairId));
 
-      // ซิงก์ยอดจ่ายจริงกลับไปยังคำขอใช้งบประมาณที่เกี่ยวข้อง (ไม่เขียนทับ docs_url ของคำขอใช้งบ)
+      // ซิงก์ยอดจ่ายจริงกลับไปยังคำขอใช้งบประมาณและหัก remaining_amout แบบ atomic ครั้งแรกเท่านั้น
       if (existing.data.budgetRequestId !== null) {
-        await tx
-          .update(tb_budget_requests)
-          .set({
-            actual_paid_amount: normalizedCost,
+        const [linkedRequest] = await tx
+          .select({
+            budget_id: tb_budget_requests.budget_id,
+            actual_paid_amount: tb_budget_requests.actual_paid_amount,
           })
+          .from(tb_budget_requests)
           .where(
             eq(tb_budget_requests.request_id, existing.data.budgetRequestId),
-          );
+          )
+          .limit(1);
+
+        if (linkedRequest && linkedRequest.actual_paid_amount === null) {
+          await tx
+            .update(tb_budget_requests)
+            .set({
+              actual_paid_amount: normalizedCost,
+            })
+            .where(
+              eq(tb_budget_requests.request_id, existing.data.budgetRequestId),
+            );
+
+          if (normalizedCost > 0) {
+            await tx
+              .update(tb_budgets)
+              .set({
+                remaining_amout: sql`GREATEST(0, ${tb_budgets.remaining_amout} - ${normalizedCost})`,
+              })
+              .where(eq(tb_budgets.budget_id, linkedRequest.budget_id));
+          }
+        }
       }
     });
 

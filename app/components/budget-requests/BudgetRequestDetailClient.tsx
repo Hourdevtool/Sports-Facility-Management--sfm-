@@ -36,7 +36,6 @@ import {
 } from "@/app/components/ui/progress";
 import {
   StatusBadge,
-  type StatusBadgeVariant,
 } from "@/app/components/ui/StatusBadge";
 import {
   Table,
@@ -51,6 +50,12 @@ import {
   WorkflowChevronStepper,
   type WorkflowChevronStep,
 } from "@/app/components/ui/WorkflowChevronStepper";
+import {
+  BUDGET_APPROVAL_STATUS_META,
+  canRequesterModifyBudgetRequest,
+  getReceiptDeadlineStatus,
+} from "@/lib/budget/approval-rules";
+import { notifySidebarBadgesChanged } from "@/lib/navigation/sidebar-events";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/auth";
@@ -58,7 +63,6 @@ import type {
   ActiveBudgetSummaryDTO,
   BudgetRequestDTO,
 } from "@/types/budget-request";
-import type { BudgetRequestStatus } from "@/types/report";
 
 interface BudgetRequestDetailClientProps {
   readonly initialRequest: BudgetRequestDTO;
@@ -68,17 +72,6 @@ interface BudgetRequestDetailClientProps {
 
 const PDF_URL_REGEX = /\.pdf(?:$|[?#])/i;
 const CURRENCY_MAX_TWO_DECIMALS_REGEX = /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/;
-
-const STATUS_META: Readonly<
-  Record<
-    BudgetRequestStatus,
-    { readonly label: string; readonly variant: StatusBadgeVariant }
-  >
-> = {
-  PENDING: { label: "รออนุมัติ", variant: "pending" },
-  APPROVED: { label: "อนุมัติแล้ว", variant: "active" },
-  REJECTED: { label: "ไม่อนุมัติ", variant: "suspended" },
-};
 
 const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   staff: "เจ้าหน้าที่ดูแลสนาม",
@@ -117,10 +110,13 @@ function getBudgetProgress(request: BudgetRequestDTO): {
   readonly isRejected: boolean;
 } {
   if (request.status === "REJECTED") {
+    const rejectedAtTreasurer = !request.treasurerCheckedAt;
     return {
-      currentStep: 2,
-      percent: 40,
-      label: "คำขอไม่ได้รับอนุมัติ · สามารถแก้ไขรายการและส่งขออนุมัติใหม่ได้",
+      currentStep: rejectedAtTreasurer ? 2 : 3,
+      percent: rejectedAtTreasurer ? 40 : 60,
+      label: rejectedAtTreasurer
+        ? "เหรัญญิกตีกลับคำขอ · สามารถแก้ไขรายการและส่งขออนุมัติใหม่ได้"
+        : "คำขอไม่ได้รับอนุมัติ · สามารถแก้ไขรายการและส่งขออนุมัติใหม่ได้",
       isRejected: true,
     };
   }
@@ -136,14 +132,38 @@ function getBudgetProgress(request: BudgetRequestDTO): {
     return {
       currentStep: 3,
       percent: 75,
-      label: "ได้รับอนุมัติงบประมาณแล้ว · กรุณาบันทึกยอดจ่ายจริงและแนบหลักฐานใบเสร็จ",
+      label: "ได้รับอนุมัติงบประมาณแล้ว · กรุณาบันทึกยอดจ่ายจริงและแนบหลักฐานใบเสร็จภายใน 7 วัน",
+      isRejected: false,
+    };
+  }
+  if (request.status === "PENDING_CO_APPROVAL") {
+    const totalCo = request.coApprovers.length;
+    const approvedCo = request.coApprovers.filter(
+      (c) => c.decision === "APPROVED",
+    ).length;
+    const pendingNames = request.coApprovers
+      .filter((c) => c.decision === "PENDING")
+      .map((c) => c.assignedUserName ?? "กรรมการที่ได้รับมอบหมาย")
+      .join(", ");
+    return {
+      currentStep: 3,
+      percent: 65,
+      label: `ลงนามแล้ว ${approvedCo + 1}/${totalCo + 1} คน · รอ ${pendingNames || "ผู้ร่วมอนุมัติ"}`,
+      isRejected: false,
+    };
+  }
+  if (request.status === "TREASURER_VERIFIED") {
+    return {
+      currentStep: 3,
+      percent: 55,
+      label: "เหรัญญิกตรวจงบผ่านแล้ว · อยู่ระหว่างรอประธานชมรมพิจารณา",
       isRejected: false,
     };
   }
   return {
     currentStep: 2,
-    percent: 50,
-    label: "ส่งคำขอแล้ว · อยู่ระหว่างรอเหรัญญิกและผู้มีอำนาจพิจารณา",
+    percent: 40,
+    label: "ส่งคำขอแล้ว · อยู่ระหว่างรอเหรัญญิกตรวจงบประมาณก่อนเสนอประธาน",
     isRejected: false,
   };
 }
@@ -156,7 +176,7 @@ export function BudgetRequestDetailClient({
   const router = useRouter();
   const [request, setRequest] = useState<BudgetRequestDTO>(initialRequest);
   const [isEditing, setIsEditing] = useState<boolean>(
-    startInEditMode && initialRequest.status !== "APPROVED",
+    startInEditMode && canRequesterModifyBudgetRequest(initialRequest.status),
   );
   const [isDeleting, setIsDeleting] = useState(false);
   const isDeletingRef = useRef(false);
@@ -205,6 +225,7 @@ export function BudgetRequestDetailClient({
           setRequest(saved);
           setActualPaidText(String(saved.totalEstimatedAmount));
           setIsEditing(false);
+          notifySidebarBadgesChanged();
           router.refresh();
         }}
         onCancel={() => setIsEditing(false)}
@@ -212,10 +233,14 @@ export function BudgetRequestDetailClient({
     );
   }
 
-  const statusMeta = STATUS_META[request.status];
+  const statusMeta = BUDGET_APPROVAL_STATUS_META[request.status];
   const approvalTier = getApprovalTierByAmount(request.totalEstimatedAmount);
   const progress = getBudgetProgress(request);
-  const canModify = request.status !== "APPROVED";
+  const canModify = canRequesterModifyBudgetRequest(request.status);
+  const receiptStatus =
+    request.status === "APPROVED"
+      ? getReceiptDeadlineStatus(request.approvedDate, Boolean(request.docsUrl))
+      : null;
   const canRecordDisbursement =
     request.status === "APPROVED" && request.actualPaidAmount === null;
   const isDisbursementCompleted =
@@ -386,6 +411,7 @@ export function BudgetRequestDetailClient({
       setRequest(body.data);
       handleClearReceiptFile();
       notify.success("บันทึกยอดจ่ายจริงและปิดการเบิกจ่ายเรียบร้อยแล้ว");
+      notifySidebarBadgesChanged();
       router.refresh();
     } catch (error: unknown) {
       notify.error(
@@ -442,6 +468,7 @@ export function BudgetRequestDetailClient({
       setRequest(body.data);
       handleClearReceiptFile();
       notify.success("แนบไฟล์หลักฐานการเบิกจ่ายเรียบร้อยแล้ว");
+      notifySidebarBadgesChanged();
       router.refresh();
     } catch (error: unknown) {
       notify.error(
@@ -485,6 +512,7 @@ export function BudgetRequestDetailClient({
       }
 
       notify.success("ลบคำขอเบิกงบประมาณเรียบร้อยแล้ว");
+      notifySidebarBadgesChanged();
       router.push("/budget-requests");
       router.refresh();
     } catch {
@@ -600,6 +628,65 @@ export function BudgetRequestDetailClient({
 
         {/* Main Content: Linked Repair + Itemized Breakdown Table */}
         <section className="flex-1 space-y-5 px-5 py-6 sm:px-8">
+          {request.status === "REJECTED" && request.rejectionReason ? (
+            <div
+              role="status"
+              className="rounded-[8px] border border-red-200 bg-red-50/70 px-4 py-3.5 text-red-950"
+            >
+              <p className="font-primary text-xs font-bold text-destructive">
+                {request.treasurerCheckedAt
+                  ? "เหตุผลที่ไม่อนุมัติ"
+                  : "เหตุผลที่เหรัญญิกตีกลับให้แก้ไข"}
+              </p>
+              <p className="mt-1 font-secondary text-xs leading-relaxed">
+                {request.rejectionReason}
+              </p>
+              {request.rejectedAt ? (
+                <p className="mt-1 font-secondary text-xs text-red-800/80 tabular-nums">
+                  โดย {request.rejectedByName ?? "คณะกรรมการบริหาร"} ·{" "}
+                  {formatThaiDateTime(request.rejectedAt)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {request.status === "APPROVED" &&
+          (request.resolutionRef || receiptStatus) ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-emerald-200 bg-emerald-50/60 px-4 py-3 font-secondary text-xs text-emerald-950">
+              <div className="space-y-0.5">
+                {request.resolutionRef ? (
+                  <p className="font-primary font-bold text-emerald-900">
+                    เลขอ้างอิงมติ (resolution_ref): {request.resolutionRef}
+                  </p>
+                ) : null}
+                {request.approvedByName ? (
+                  <p className="text-emerald-900">
+                    อนุมัติโดย {request.approvedByName}
+                    {request.coApprovedByName
+                      ? ` และ ${request.coApprovedByName}`
+                      : ""}
+                  </p>
+                ) : null}
+              </div>
+              {receiptStatus ? (
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-[6px] border px-2 py-1 font-primary text-xs font-bold tabular-nums",
+                    receiptStatus.state === "submitted"
+                      ? "border-emerald-300 bg-white text-emerald-800"
+                      : receiptStatus.state === "overdue"
+                        ? "border-red-300 bg-red-50 text-destructive"
+                        : receiptStatus.state === "due_soon"
+                          ? "border-gold-300 bg-gold-50 text-gold-900"
+                          : "border-slate-200 bg-white text-slate-700",
+                  )}
+                >
+                  {receiptStatus.label}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
           {request.linkedRepairId ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-blue-200 bg-blue-50/70 px-4 py-3">
               <div className="flex items-center gap-2 font-secondary text-xs font-medium text-brand-blue">

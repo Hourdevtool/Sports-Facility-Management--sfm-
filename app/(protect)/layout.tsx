@@ -8,6 +8,8 @@ import {
   getSidebarRoleTitle,
   type SidebarUserInfo,
 } from "@/lib/navigation/sidebar";
+import { countAdminActionableBudgetApprovals } from "@/services/budget-approval";
+import { countRequesterActionableBudgetRequests } from "@/services/budget-request";
 import { countStaffActionableRepairs } from "@/services/report";
 import { getUserProfileById } from "@/services/user";
 
@@ -48,13 +50,43 @@ async function AuthenticatedDashboardShell({
   let badges: Record<string, number> | undefined;
 
   try {
-    const [profileResult, staffMaintenanceCount] = await Promise.all([
+    const [
+      profileResult,
+      staffMaintenanceCount,
+      adminBudgetCount,
+      requesterBudgetCount,
+    ] = await Promise.all([
       getUserProfileById(session.sub),
       session.role === "staff"
         ? countStaffActionableRepairs(session.sub).catch((error: unknown) => {
-            console.error("[protect/layout] load_maintenance_badge_failed", error);
+            console.error(
+              "[protect/layout] load_maintenance_badge_failed",
+              error,
+            );
             return 0;
           })
+        : Promise.resolve(0),
+      session.role === "admin"
+        ? countAdminActionableBudgetApprovals(session.sub).catch(
+            (error: unknown) => {
+              console.error(
+                "[protect/layout] load_budget_approval_badge_failed",
+                error,
+              );
+              return 0;
+            },
+          )
+        : Promise.resolve(0),
+      session.role === "staff" || session.role === "coach"
+        ? countRequesterActionableBudgetRequests(session.sub).catch(
+            (error: unknown) => {
+              console.error(
+                "[protect/layout] load_requester_budget_badge_failed",
+                error,
+              );
+              return 0;
+            },
+          )
         : Promise.resolve(0),
     ]);
 
@@ -66,8 +98,24 @@ async function AuthenticatedDashboardShell({
       };
     }
 
-    if (user.role === "staff" && staffMaintenanceCount > 0) {
-      badges = { "staff-maintenance": staffMaintenanceCount };
+    const nextBadges: Record<string, number> = {};
+    if (user.role === "staff") {
+      if (staffMaintenanceCount > 0) {
+        nextBadges["staff-maintenance"] = staffMaintenanceCount;
+      }
+      if (requesterBudgetCount > 0) {
+        nextBadges["staff-budget-requests"] = requesterBudgetCount;
+      }
+    } else if (user.role === "coach") {
+      if (requesterBudgetCount > 0) {
+        nextBadges["coach-budget-requests"] = requesterBudgetCount;
+      }
+    } else if (user.role === "admin" && adminBudgetCount > 0) {
+      nextBadges["admin-budgets"] = adminBudgetCount;
+    }
+
+    if (Object.keys(nextBadges).length > 0) {
+      badges = nextBadges;
     }
   } catch (error: unknown) {
     console.error("[protect/layout] load_profile_failed", error);

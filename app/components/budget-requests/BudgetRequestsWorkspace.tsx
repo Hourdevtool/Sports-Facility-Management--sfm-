@@ -38,8 +38,13 @@ import {
 } from "@/app/components/ui/QueueLedger";
 import {
   StatusBadge,
-  type StatusBadgeVariant,
 } from "@/app/components/ui/StatusBadge";
+import {
+  BUDGET_APPROVAL_STATUS_META,
+  canRequesterModifyBudgetRequest,
+  isInProgressBudgetStatus,
+} from "@/lib/budget/approval-rules";
+import { notifySidebarBadgesChanged } from "@/lib/navigation/sidebar-events";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/auth";
@@ -47,7 +52,6 @@ import type {
   BudgetRequestDTO,
   BudgetRequestListDTO,
 } from "@/types/budget-request";
-import type { BudgetRequestStatus } from "@/types/report";
 import type { KpiStripItem } from "@/types/ui/dashboard-kit";
 
 interface BudgetRequestsWorkspaceProps {
@@ -56,18 +60,7 @@ interface BudgetRequestsWorkspaceProps {
   readonly userRole: UserRole;
 }
 
-type StatusFilter = "ALL" | BudgetRequestStatus;
-
-const STATUS_META: Readonly<
-  Record<
-    BudgetRequestStatus,
-    { readonly label: string; readonly variant: StatusBadgeVariant }
-  >
-> = {
-  PENDING: { label: "รออนุมัติ", variant: "pending" },
-  APPROVED: { label: "อนุมัติแล้ว", variant: "active" },
-  REJECTED: { label: "ไม่อนุมัติ", variant: "suspended" },
-};
+type StatusFilter = "ALL" | "IN_PROGRESS" | "APPROVED" | "REJECTED";
 
 const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   staff: "เจ้าหน้าที่ดูแลสนาม",
@@ -117,7 +110,7 @@ export function BudgetRequestsWorkspace({
 
   const kpiItems = useMemo<readonly KpiStripItem[]>(() => {
     const pendingSum = data.items
-      .filter((item) => item.status === "PENDING")
+      .filter((item) => isInProgressBudgetStatus(item.status))
       .reduce((sum, item) => sum + item.totalEstimatedAmount, 0);
     const totalCount = data.summary.total;
     const approvedPercent =
@@ -172,7 +165,11 @@ export function BudgetRequestsWorkspace({
   const statusTabs = useMemo<readonly QueueLedgerTabItem<StatusFilter>[]>(
     () => [
       { value: "ALL", label: "ทั้งหมด", count: data.summary.total },
-      { value: "PENDING", label: "รออนุมัติ", count: data.summary.pending },
+      {
+        value: "IN_PROGRESS",
+        label: "กำลังพิจารณา",
+        count: data.summary.pending,
+      },
       { value: "APPROVED", label: "อนุมัติแล้ว", count: data.summary.approved },
       { value: "REJECTED", label: "ไม่อนุมัติ", count: data.summary.rejected },
     ],
@@ -184,7 +181,17 @@ export function BudgetRequestsWorkspace({
     const normalizedIdKeyword = keyword.replace(/^#/, "");
 
     return data.items.filter((item) => {
-      if (statusFilter !== "ALL" && item.status !== statusFilter) {
+      if (
+        statusFilter === "IN_PROGRESS" &&
+        !isInProgressBudgetStatus(item.status)
+      ) {
+        return false;
+      }
+      if (
+        statusFilter !== "ALL" &&
+        statusFilter !== "IN_PROGRESS" &&
+        item.status !== statusFilter
+      ) {
         return false;
       }
       if (!keyword) return true;
@@ -210,7 +217,7 @@ export function BudgetRequestsWorkspace({
     if (!trimmed) return [];
 
     return filteredItems.slice(0, 5).map((item) => {
-      const statusMeta = STATUS_META[item.status];
+      const statusMeta = BUDGET_APPROVAL_STATUS_META[item.status];
       return {
         id: String(item.requestId),
         title: item.title,
@@ -219,7 +226,7 @@ export function BudgetRequestsWorkspace({
         badge: (
           <StatusBadge
             variant={statusMeta.variant}
-            label={statusMeta.label}
+            label={statusMeta.shortLabel}
             surface="pill"
           />
         ),
@@ -310,6 +317,7 @@ export function BudgetRequestsWorkspace({
       }
 
       notify.success("ลบคำขอเบิกงบประมาณเรียบร้อยแล้ว");
+      notifySidebarBadgesChanged();
       await handleRefresh(true);
     } catch {
       notify.error("เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง");
@@ -475,8 +483,8 @@ export function BudgetRequestsWorkspace({
             className="flex-1"
           >
             {paginatedItems.map((item) => {
-              const statusMeta = STATUS_META[item.status];
-              const canModify = item.status !== "APPROVED";
+              const statusMeta = BUDGET_APPROVAL_STATUS_META[item.status];
+              const canModify = canRequesterModifyBudgetRequest(item.status);
 
               return (
                 <QueueLedgerRow
