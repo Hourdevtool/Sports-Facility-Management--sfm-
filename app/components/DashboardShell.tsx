@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 
 import { Sidebar } from "@/app/components/Sidebar";
@@ -13,6 +14,7 @@ import {
   getSidebarRoleTitle,
   type SidebarUserInfo,
 } from "@/lib/navigation/sidebar";
+import { SIDEBAR_BADGES_CHANGED_EVENT } from "@/lib/navigation/sidebar-events";
 import {
   readSidebarCollapsed,
   subscribeSidebarCollapsed,
@@ -34,20 +36,65 @@ export function DashboardShell({
   children,
 }: DashboardShellProps) {
   // โครงร่างหลักสำหรับหน้าจัดการระบบพร้อมแถบด้านข้างที่ย่อ/ขยายได้และเมนูมือถือ
+  const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState<boolean>(false);
+  const [fetchedBadges, setFetchedBadges] = React.useState<Readonly<
+    Record<string, number>
+  > | null>(null);
   const sidebarCollapsed = React.useSyncExternalStore(
     subscribeSidebarCollapsed,
     readSidebarCollapsed,
     () => false
   );
+
+  // อัปเดตตัวเลขแจ้งเตือนบนแถบเมนูด้านข้างอัตโนมัติเมื่อเปลี่ยนหน้า กลับมาโฟกัสแท็บ หรือมีการบันทึกข้อมูล
+  React.useEffect(() => {
+    if (role === "user") return;
+
+    let cancelled = false;
+    const refreshBadges = async () => {
+      try {
+        const res = await fetch("/api/sidebar/badges", {
+          method: "GET",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const body = (await res.json().catch(() => null)) as {
+          readonly ok?: boolean;
+          readonly data?: { readonly badges?: Record<string, number> };
+        } | null;
+        if (!cancelled && body?.ok && body.data?.badges) {
+          setFetchedBadges(body.data.badges);
+        }
+      } catch {
+        // คงค่าตัวเลขแจ้งเตือนเดิมไว้หากเชื่อมต่อไม่สำเร็จชั่วคราว
+      }
+    };
+
+    void refreshBadges();
+
+    const handleBadgeEvent = () => {
+      void refreshBadges();
+    };
+    window.addEventListener(SIDEBAR_BADGES_CHANGED_EVENT, handleBadgeEvent);
+    window.addEventListener("focus", handleBadgeEvent);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(SIDEBAR_BADGES_CHANGED_EVENT, handleBadgeEvent);
+      window.removeEventListener("focus", handleBadgeEvent);
+    };
+  }, [pathname, role]);
+
+  const activeBadges = fetchedBadges ?? badges;
   const roleTitle = getSidebarRoleTitle(role);
   const totalBadgeCount = React.useMemo(() => {
-    if (!badges) return 0;
-    return Object.values(badges).reduce(
+    if (!activeBadges) return 0;
+    return Object.values(activeBadges).reduce(
       (sum, count) => sum + (count > 0 ? count : 0),
       0,
     );
-  }, [badges]);
+  }, [activeBadges]);
 
   const handleToggleCollapse = React.useCallback(() => {
     // สลับสถานะการย่อแถบเมนูและบันทึกลง localStorage
@@ -69,7 +116,7 @@ export function DashboardShell({
         <Sidebar
           role={role}
           user={user}
-          badges={badges}
+          badges={activeBadges}
           collapsed={sidebarCollapsed}
           onToggleCollapse={handleToggleCollapse}
         />
@@ -89,7 +136,7 @@ export function DashboardShell({
           <Sidebar
             role={role}
             user={user}
-            badges={badges}
+            badges={activeBadges}
             onNavigate={() => setMobileOpen(false)}
             onCloseMobile={() => setMobileOpen(false)}
           />

@@ -1,18 +1,28 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 
 import { db } from "@/db/drizzle";
 import { tb_budgets } from "@/db/schema/budgets";
 import {
+  tb_budget_request_approvals,
   tb_budget_request_items,
   tb_budget_requests,
   tb_repairs,
 } from "@/db/schema/report";
 import { tb_users } from "@/db/schema/users";
+import {
+  canRequesterModifyBudgetRequest,
+  deriveCurrentRoundApprovalSummary,
+  isInProgressBudgetStatus,
+} from "@/lib/budget/approval-rules";
 import { isSafeUploadPath } from "@/lib/uploads";
+import { COMMITTEE_POSITIONS, type CommitteePosition } from "@/types/account";
 import type { ServiceResult, UserRole } from "@/types/auth";
 import type {
   ActiveBudgetSummaryDTO,
+  BudgetApprovalDecision,
+  BudgetApprovalLogDTO,
+  BudgetApprovalStepType,
   BudgetRequestDTO,
   BudgetRequestItemDTO,
   BudgetRequestItemInput,
@@ -29,6 +39,20 @@ const MAX_UNIT_PRICE = 10_000_000;
 const MAX_TOTAL_ESTIMATED = 99_999_999.99;
 
 const VALID_BUDGET_STATUSES: ReadonlySet<BudgetRequestStatus> = new Set([
+  "PENDING",
+  "TREASURER_VERIFIED",
+  "PENDING_CO_APPROVAL",
+  "APPROVED",
+  "REJECTED",
+]);
+
+const VALID_STEP_TYPES: ReadonlySet<BudgetApprovalStepType> = new Set([
+  "TREASURER_CHECK",
+  "PRESIDENT_APPROVE",
+  "CO_APPROVER",
+]);
+
+const VALID_DECISIONS: ReadonlySet<BudgetApprovalDecision> = new Set([
   "PENDING",
   "APPROVED",
   "REJECTED",
@@ -48,6 +72,22 @@ const VALID_SEVERITIES: ReadonlySet<RepairSeverity> = new Set([
   "URGENT",
 ]);
 
+const VALID_POSITIONS: ReadonlySet<string> = new Set(COMMITTEE_POSITIONS);
+
+/** ด่านกั้นเหรัญญิกระดับ SQL สำหรับคำขอที่ยังไม่ผ่านการตรวจงบในรอบปัจจุบัน */
+function buildTreasurerPassedSqlCondition() {
+  return and(
+    ne(tb_budget_requests.status, "PENDING"),
+    sql`EXISTS (
+      SELECT 1 FROM tb_budget_request_approvals AS tba_gate
+      WHERE tba_gate.request_id = ${tb_budget_requests.request_id}
+        AND tba_gate.round_no = ${tb_budget_requests.current_round}
+        AND tba_gate.step_type = 'TREASURER_CHECK'
+        AND tba_gate.decision = 'APPROVED'
+    )`,
+  );
+}
+
 function roundCurrency(value: number): number {
   return Number(value.toFixed(2));
 }
@@ -58,12 +98,41 @@ function normalizeBudgetStatus(raw: string): BudgetRequestStatus {
     : "PENDING";
 }
 
+function normalizeStepType(raw: string): BudgetApprovalStepType {
+  return VALID_STEP_TYPES.has(raw as BudgetApprovalStepType)
+    ? (raw as BudgetApprovalStepType)
+    : "TREASURER_CHECK";
+}
+
+function normalizeDecision(raw: string): BudgetApprovalDecision {
+  return VALID_DECISIONS.has(raw as BudgetApprovalDecision)
+    ? (raw as BudgetApprovalDecision)
+    : "PENDING";
+}
+
 function normalizeRole(raw: string): UserRole {
   return VALID_ROLES.has(raw as UserRole) ? (raw as UserRole) : "staff";
 }
 
+function parseCommitteePosition(raw: string | null): CommitteePosition | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  return VALID_POSITIONS.has(trimmed) ? (trimmed as CommitteePosition) : null;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function getCallerCommitteePosition(
+  userId: string,
+): Promise<CommitteePosition | null> {
+  const [user] = await db
+    .select({ committee_position: tb_users.committee_position })
+    .from(tb_users)
+    .where(eq(tb_users.user_id, userId))
+    .limit(1);
+  return parseCommitteePosition(user?.committee_position ?? null);
 }
 
 function parseSavePayload(
@@ -207,28 +276,54 @@ async function getActiveBudgetSummary(): Promise<ActiveBudgetSummaryDTO | null> 
   };
 }
 
+const REQUEST_SELECT_COLUMNS = {
+  request_id: tb_budget_requests.request_id,
+  budget_id: tb_budget_requests.budget_id,
+  fiscal_year: tb_budgets.year,
+  requester_id: tb_budget_requests.requester_id,
+  requester_name: tb_users.full_name,
+  requester_role: tb_users.role,
+  approved_by: tb_budget_requests.approved_by,
+  title: tb_budget_requests.title,
+  total_estimated_amount: tb_budget_requests.total_estimated_amount,
+  status: tb_budget_requests.status,
+  current_round: tb_budget_requests.current_round,
+  actual_paid_amount: tb_budget_requests.actual_paid_amount,
+  approved_date: tb_budget_requests.approved_date,
+  created_at: tb_budget_requests.created_at,
+  docs_url: tb_budget_requests.docs_url,
+  resolution_ref: tb_budget_requests.resolution_ref,
+  approval_docs_url: tb_budget_requests.approval_docs_url,
+} as const;
+
+interface RawBudgetRequestRow {
+  readonly request_id: number;
+  readonly budget_id: number;
+  readonly fiscal_year: string;
+  readonly requester_id: string;
+  readonly requester_name: string;
+  readonly requester_role: string;
+  readonly approved_by: string | null;
+  readonly title: string;
+  readonly total_estimated_amount: number;
+  readonly status: string;
+  readonly current_round: number;
+  readonly actual_paid_amount: number | null;
+  readonly approved_date: Date | null;
+  readonly created_at: Date | null;
+  readonly docs_url: string | null;
+  readonly resolution_ref: string | null;
+  readonly approval_docs_url: string | null;
+}
+
 async function hydrateBudgetRequests(
-  requestRows: readonly {
-    readonly request_id: number;
-    readonly budget_id: number;
-    readonly fiscal_year: string;
-    readonly requester_id: string;
-    readonly requester_name: string;
-    readonly requester_role: string;
-    readonly title: string;
-    readonly total_estimated_amount: number;
-    readonly status: string;
-    readonly actual_paid_amount: number | null;
-    readonly approved_date: Date | null;
-    readonly created_at: Date | null;
-    readonly docs_url: string | null;
-  }[],
+  requestRows: readonly RawBudgetRequestRow[],
 ): Promise<readonly BudgetRequestDTO[]> {
   if (requestRows.length === 0) return [];
 
   const requestIds = requestRows.map((row) => row.request_id);
 
-  const [itemRows, linkedRepairRows] = await Promise.all([
+  const [itemRows, linkedRepairRows, approvalLogRows] = await Promise.all([
     db
       .select({
         item_id: tb_budget_request_items.item_id,
@@ -248,7 +343,60 @@ async function hydrateBudgetRequests(
       })
       .from(tb_repairs)
       .where(inArray(tb_repairs.budget_request_id, requestIds)),
+    db
+      .select({
+        approval_id: tb_budget_request_approvals.approval_id,
+        request_id: tb_budget_request_approvals.request_id,
+        round_no: tb_budget_request_approvals.round_no,
+        step_type: tb_budget_request_approvals.step_type,
+        step_order: tb_budget_request_approvals.step_order,
+        assigned_user_id: tb_budget_request_approvals.assigned_user_id,
+        acted_by: tb_budget_request_approvals.acted_by,
+        decision: tb_budget_request_approvals.decision,
+        note: tb_budget_request_approvals.note,
+        acted_at: tb_budget_request_approvals.acted_at,
+        created_at: tb_budget_request_approvals.created_at,
+      })
+      .from(tb_budget_request_approvals)
+      .where(inArray(tb_budget_request_approvals.request_id, requestIds))
+      .orderBy(
+        asc(tb_budget_request_approvals.round_no),
+        asc(tb_budget_request_approvals.step_order),
+        asc(tb_budget_request_approvals.approval_id),
+      ),
   ]);
+
+  const userIds = new Set<string>();
+  for (const row of requestRows) {
+    if (row.approved_by) userIds.add(row.approved_by);
+  }
+  for (const log of approvalLogRows) {
+    if (log.assigned_user_id) userIds.add(log.assigned_user_id);
+    if (log.acted_by) userIds.add(log.acted_by);
+  }
+
+  const userRows =
+    userIds.size > 0
+      ? await db
+          .select({
+            user_id: tb_users.user_id,
+            full_name: tb_users.full_name,
+            committee_position: tb_users.committee_position,
+          })
+          .from(tb_users)
+          .where(inArray(tb_users.user_id, Array.from(userIds)))
+      : [];
+
+  const userMap = new Map<
+    string,
+    { readonly fullName: string; readonly position: CommitteePosition | null }
+  >();
+  for (const u of userRows) {
+    userMap.set(u.user_id, {
+      fullName: u.full_name,
+      position: parseCommitteePosition(u.committee_position),
+    });
+  }
 
   const itemsByRequest = new Map<number, BudgetRequestItemDTO[]>();
   for (const row of itemRows) {
@@ -271,47 +419,90 @@ async function hydrateBudgetRequests(
     }
   }
 
-  return requestRows.map((row) => ({
-    requestId: row.request_id,
-    budgetId: row.budget_id,
-    fiscalYear: row.fiscal_year,
-    requesterId: row.requester_id,
-    requesterName: row.requester_name,
-    requesterRole: normalizeRole(row.requester_role),
-    title: row.title,
-    totalEstimatedAmount: Number(row.total_estimated_amount ?? 0),
-    status: normalizeBudgetStatus(row.status),
-    actualPaidAmount:
-      row.actual_paid_amount !== null ? Number(row.actual_paid_amount) : null,
-    approvedDate: row.approved_date ? row.approved_date.toISOString() : null,
-    createdAt: row.created_at
-      ? row.created_at.toISOString()
-      : new Date().toISOString(),
-    docsUrl: row.docs_url,
-    linkedRepairId: repairByRequest.get(row.request_id) ?? null,
-    items: itemsByRequest.get(row.request_id) ?? [],
-  }));
+  const logsByRequest = new Map<number, BudgetApprovalLogDTO[]>();
+  for (const log of approvalLogRows) {
+    const assigned = log.assigned_user_id
+      ? (userMap.get(log.assigned_user_id) ?? null)
+      : null;
+    const actorInfo = log.acted_by ? (userMap.get(log.acted_by) ?? null) : null;
+    const list = logsByRequest.get(log.request_id) ?? [];
+    list.push({
+      approvalId: log.approval_id,
+      requestId: log.request_id,
+      roundNo: log.round_no,
+      stepType: normalizeStepType(log.step_type),
+      stepOrder: log.step_order,
+      assignedUserId: log.assigned_user_id,
+      assignedUserName: assigned?.fullName ?? null,
+      assignedUserPosition: assigned?.position ?? null,
+      actedBy: log.acted_by,
+      actedByName: actorInfo?.fullName ?? null,
+      actedByPosition: actorInfo?.position ?? null,
+      decision: normalizeDecision(log.decision),
+      note: log.note,
+      actedAt: log.acted_at ? log.acted_at.toISOString() : null,
+      createdAt: log.created_at.toISOString(),
+    });
+    logsByRequest.set(log.request_id, list);
+  }
+
+  return requestRows.map((row) => {
+    const logs = logsByRequest.get(row.request_id) ?? [];
+    const derived = deriveCurrentRoundApprovalSummary(logs, row.current_round);
+    const approvedByInfo = row.approved_by
+      ? (userMap.get(row.approved_by) ?? null)
+      : null;
+
+    return {
+      requestId: row.request_id,
+      budgetId: row.budget_id,
+      fiscalYear: row.fiscal_year,
+      requesterId: row.requester_id,
+      requesterName: row.requester_name,
+      requesterRole: normalizeRole(row.requester_role),
+      title: row.title,
+      totalEstimatedAmount: Number(row.total_estimated_amount ?? 0),
+      status: normalizeBudgetStatus(row.status),
+      currentRound: row.current_round,
+      actualPaidAmount:
+        row.actual_paid_amount !== null ? Number(row.actual_paid_amount) : null,
+      approvedDate: row.approved_date ? row.approved_date.toISOString() : null,
+      createdAt: row.created_at
+        ? row.created_at.toISOString()
+        : new Date().toISOString(),
+      docsUrl: row.docs_url,
+      linkedRepairId: repairByRequest.get(row.request_id) ?? null,
+      items: itemsByRequest.get(row.request_id) ?? [],
+      approvalLogs: logs,
+      coApprovers: derived.coApprovers,
+      treasurerCheckedBy: derived.treasurerCheckedBy,
+      treasurerCheckedByName: derived.treasurerCheckedByName,
+      treasurerCheckedAt: derived.treasurerCheckedAt,
+      treasurerNote: derived.treasurerNote,
+      approvedBy: row.approved_by ?? derived.presidentApprovedBy,
+      approvedByName:
+        approvedByInfo?.fullName ?? derived.presidentApprovedByName,
+      presidentApprovedAt: derived.presidentApprovedAt,
+      coApproverId: derived.coApproverId,
+      coApproverName: derived.coApproverName,
+      coApprovedBy: derived.coApprovedBy,
+      coApprovedByName: derived.coApprovedByName,
+      coApprovedAt: derived.coApprovedAt,
+      resolutionRef: row.resolution_ref,
+      approvalDocsUrl: row.approval_docs_url,
+      rejectedBy: derived.rejectedBy,
+      rejectedByName: derived.rejectedByName,
+      rejectedAt: derived.rejectedAt,
+      rejectionReason: derived.rejectionReason,
+    };
+  });
 }
 
 async function getHydratedBudgetRequestById(
   requestId: number,
 ): Promise<BudgetRequestDTO | null> {
   const rows = await db
-    .select({
-      request_id: tb_budget_requests.request_id,
-      budget_id: tb_budget_requests.budget_id,
-      fiscal_year: tb_budgets.year,
-      requester_id: tb_budget_requests.requester_id,
-      requester_name: tb_users.full_name,
-      requester_role: tb_users.role,
-      title: tb_budget_requests.title,
-      total_estimated_amount: tb_budget_requests.total_estimated_amount,
-      status: tb_budget_requests.status,
-      actual_paid_amount: tb_budget_requests.actual_paid_amount,
-      approved_date: tb_budget_requests.approved_date,
-      created_at: tb_budget_requests.created_at,
-      docs_url: tb_budget_requests.docs_url,
-    })
+    .select(REQUEST_SELECT_COLUMNS)
     .from(tb_budget_requests)
     .innerJoin(
       tb_budgets,
@@ -335,6 +526,7 @@ export async function getBudgetRequestByIdForUser(
   if (!item) {
     return { ok: false, status: 404, message: "ไม่พบคำขอเบิกงบประมาณนี้" };
   }
+
   if (!isAdmin && item.requesterId !== userId) {
     return {
       ok: false,
@@ -342,6 +534,17 @@ export async function getBudgetRequestByIdForUser(
       message: "คุณไม่มีสิทธิ์เข้าถึงคำขอเบิกงบประมาณนี้",
     };
   }
+
+  // บังคับด่านกั้นเหรัญญิกเมื่อ admin ที่ไม่ใช่เหรัญญิกเปิดดูคำขอของผู้อื่นผ่านหน้า /budget-requests
+  if (isAdmin && item.requesterId !== userId) {
+    const position = await getCallerCommitteePosition(userId);
+    const isPreTreasurer =
+      item.status === "PENDING" || item.treasurerCheckedAt === null;
+    if (isPreTreasurer && position !== "เหรัญญิก") {
+      return { ok: false, status: 404, message: "ไม่พบคำขอเบิกงบประมาณนี้" };
+    }
+  }
+
   return { ok: true, data: item };
 }
 
@@ -353,26 +556,17 @@ export async function listBudgetRequestsForUser(
   userId: string,
   includeAllForAdmin = false,
 ): Promise<ServiceResult<BudgetRequestListDTO>> {
-  // ดึงคำขอเบิกงบประมาณพร้อมรายการย่อย (เจ้าหน้าที่/โค้ชเห็นเฉพาะของตนเอง, แอดมินเห็นทั้งหมด)
+  // ดึงคำขอเบิกงบประมาณพร้อมรายการย่อย (บังคับด่านกั้นเหรัญญิกสำหรับ admin ที่ไม่ใช่เหรัญญิก)
+  const position = includeAllForAdmin
+    ? await getCallerCommitteePosition(userId)
+    : null;
+  const isTreasurerAdmin = includeAllForAdmin && position === "เหรัญญิก";
+
   const [activeBudget, rows] = await Promise.all([
     getActiveBudgetSummary(),
     (() => {
       const query = db
-        .select({
-          request_id: tb_budget_requests.request_id,
-          budget_id: tb_budget_requests.budget_id,
-          fiscal_year: tb_budgets.year,
-          requester_id: tb_budget_requests.requester_id,
-          requester_name: tb_users.full_name,
-          requester_role: tb_users.role,
-          title: tb_budget_requests.title,
-          total_estimated_amount: tb_budget_requests.total_estimated_amount,
-          status: tb_budget_requests.status,
-          actual_paid_amount: tb_budget_requests.actual_paid_amount,
-          approved_date: tb_budget_requests.approved_date,
-          created_at: tb_budget_requests.created_at,
-          docs_url: tb_budget_requests.docs_url,
-        })
+        .select(REQUEST_SELECT_COLUMNS)
         .from(tb_budget_requests)
         .innerJoin(
           tb_budgets,
@@ -383,11 +577,24 @@ export async function listBudgetRequestsForUser(
           eq(tb_budget_requests.requester_id, tb_users.user_id),
         );
 
-      return includeAllForAdmin
-        ? query.orderBy(desc(tb_budget_requests.created_at))
-        : query
-            .where(eq(tb_budget_requests.requester_id, userId))
-            .orderBy(desc(tb_budget_requests.created_at));
+      if (isTreasurerAdmin) {
+        return query.orderBy(desc(tb_budget_requests.created_at));
+      }
+
+      if (includeAllForAdmin) {
+        return query
+          .where(
+            or(
+              eq(tb_budget_requests.requester_id, userId),
+              buildTreasurerPassedSqlCondition(),
+            ),
+          )
+          .orderBy(desc(tb_budget_requests.created_at));
+      }
+
+      return query
+        .where(eq(tb_budget_requests.requester_id, userId))
+        .orderBy(desc(tb_budget_requests.created_at));
     })(),
   ]);
 
@@ -400,7 +607,7 @@ export async function listBudgetRequestsForUser(
   let approvedAmount = 0;
 
   for (const item of items) {
-    if (item.status === "PENDING") {
+    if (isInProgressBudgetStatus(item.status)) {
       pending += 1;
       totalEstimatedAmount = roundCurrency(
         totalEstimatedAmount + item.totalEstimatedAmount,
@@ -439,7 +646,7 @@ export async function createBudgetRequest(
   requesterId: string,
   rawBody: unknown,
 ): Promise<ServiceResult<BudgetRequestDTO>> {
-  // สร้างคำขอเบิกงบประมาณพร้อมบันทึกรายการย่อยและอัปเดตยอดรวม total_estimated_amount ใน transaction เดียว
+  // สร้างคำขอเบิกงบประมาณใหม่ เริ่มต้นที่รอบที่ 1 (current_round = 1) สถานะ PENDING
   const parsed = parseSavePayload(rawBody);
   if (!parsed.ok) {
     return { ok: false, status: 400, message: parsed.message };
@@ -494,6 +701,7 @@ export async function createBudgetRequest(
         title: parsed.data.title,
         total_estimated_amount: totalEstimatedAmount,
         status: "PENDING",
+        current_round: 1,
       })
       .$returningId();
 
@@ -548,7 +756,8 @@ export async function updateBudgetRequest(
   isAdmin: boolean,
   rawBody: unknown,
 ): Promise<ServiceResult<BudgetRequestDTO>> {
-  // แก้ไขคำขอเบิกงบประมาณและรายการย่อย พร้อมคำนวณและอัปเดต total_estimated_amount ใหม่
+  // หากแก้ไขคำขอที่ REJECTED เพื่อส่งใหม่ จะเพิ่ม current_round ขึ้น 1
+  // โดยประวัติรอบเก่าใน tb_budget_request_approvals จะยังคงอยู่ครบถ้วน (ไม่ถูกลบทิ้ง)
   const parsed = parseSavePayload(rawBody);
   if (!parsed.ok) {
     return { ok: false, status: 400, message: parsed.message };
@@ -559,6 +768,7 @@ export async function updateBudgetRequest(
       request_id: tb_budget_requests.request_id,
       requester_id: tb_budget_requests.requester_id,
       status: tb_budget_requests.status,
+      current_round: tb_budget_requests.current_round,
     })
     .from(tb_budget_requests)
     .where(eq(tb_budget_requests.request_id, requestId))
@@ -576,11 +786,13 @@ export async function updateBudgetRequest(
     };
   }
 
-  if (existing.status === "APPROVED") {
+  const existingStatus = normalizeBudgetStatus(existing.status);
+  if (!canRequesterModifyBudgetRequest(existingStatus)) {
     return {
       ok: false,
       status: 409,
-      message: "ไม่สามารถแก้ไขคำขอเบิกงบประมาณที่ได้รับอนุมัติแล้ว",
+      message:
+        "ไม่สามารถแก้ไขคำขอที่ผ่านการตรวจงบจากเหรัญญิกหรืออยู่ระหว่างพิจารณาอนุมัติได้",
     };
   }
 
@@ -594,6 +806,12 @@ export async function updateBudgetRequest(
   const totalEstimatedAmount = roundCurrency(
     computedItems.reduce((sum, item) => sum + item.total_price, 0),
   );
+
+  // ส่งใหม่จากสถานะ REJECTED -> เพิ่มรอบใหม่เพื่อเก็บประวัติรอบเดิมไว้ใน Audit Trail
+  const nextRound =
+    existingStatus === "REJECTED"
+      ? existing.current_round + 1
+      : existing.current_round;
 
   await db.transaction(async (tx) => {
     await tx
@@ -613,6 +831,11 @@ export async function updateBudgetRequest(
         title: parsed.data.title,
         total_estimated_amount: totalEstimatedAmount,
         status: "PENDING",
+        current_round: nextRound,
+        approved_by: null,
+        approved_date: null,
+        resolution_ref: null,
+        approval_docs_url: null,
       })
       .where(eq(tb_budget_requests.request_id, requestId));
   });
@@ -635,41 +858,9 @@ export async function recordBudgetDisbursement(
   isAdmin: boolean,
   rawBody: unknown,
 ): Promise<ServiceResult<BudgetRequestDTO>> {
-  // บันทึกยอดจ่ายจริง (actual_paid_amount) และ/หรือไฟล์ใบเสร็จ (docs_url) สำหรับคำขอที่ได้รับอนุมัติแล้ว
+  // ใช้ logic เดียวกับ recordDirectBudgetDisbursement เพื่อหัก remaining_amout แบบ atomic
   if (!isPlainObject(rawBody)) {
     return { ok: false, status: 400, message: "รูปแบบข้อมูลไม่ถูกต้อง" };
-  }
-
-  const [existing] = await db
-    .select({
-      request_id: tb_budget_requests.request_id,
-      requester_id: tb_budget_requests.requester_id,
-      status: tb_budget_requests.status,
-      actual_paid_amount: tb_budget_requests.actual_paid_amount,
-      docs_url: tb_budget_requests.docs_url,
-    })
-    .from(tb_budget_requests)
-    .where(eq(tb_budget_requests.request_id, requestId))
-    .limit(1);
-
-  if (!existing) {
-    return { ok: false, status: 404, message: "ไม่พบคำขอเบิกงบประมาณนี้" };
-  }
-
-  if (!isAdmin && existing.requester_id !== requesterId) {
-    return {
-      ok: false,
-      status: 403,
-      message: "คุณไม่มีสิทธิ์บันทึกยอดจ่ายจริงของคำขอผู้อื่น",
-    };
-  }
-
-  if (existing.status !== "APPROVED") {
-    return {
-      ok: false,
-      status: 409,
-      message: "บันทึกยอดจ่ายจริงได้เฉพาะคำขอที่ได้รับอนุมัติแล้วเท่านั้น",
-    };
   }
 
   const rawDocsUrl =
@@ -677,49 +868,11 @@ export async function recordBudgetDisbursement(
   if (rawDocsUrl !== "" && !isSafeUploadPath("budgets", rawDocsUrl)) {
     return { ok: false, status: 400, message: "พาธไฟล์หลักฐานไม่ถูกต้อง" };
   }
-  const docsUrl = rawDocsUrl !== "" ? rawDocsUrl : existing.docs_url;
 
-  if (rawBody.action === "attach_docs") {
-    if (rawDocsUrl === "") {
-      return { ok: false, status: 400, message: "กรุณาอัปโหลดไฟล์หลักฐานก่อนบันทึก" };
-    }
-    await db
-      .update(tb_budget_requests)
-      .set({ docs_url: rawDocsUrl })
-      .where(eq(tb_budget_requests.request_id, requestId));
-  } else {
-    const actualPaid = Number(rawBody.actualPaidAmount);
-    if (
-      !Number.isFinite(actualPaid) ||
-      actualPaid < 0 ||
-      actualPaid > MAX_TOTAL_ESTIMATED
-    ) {
-      return {
-        ok: false,
-        status: 400,
-        message: "กรุณาระบุยอดจ่ายจริงเป็นตัวเลขตั้งแต่ 0 ขึ้นไป",
-      };
-    }
-
-    await db
-      .update(tb_budget_requests)
-      .set({
-        actual_paid_amount: roundCurrency(actualPaid),
-        docs_url: docsUrl,
-      })
-      .where(eq(tb_budget_requests.request_id, requestId));
-  }
-
-  const hydrated = await getHydratedBudgetRequestById(requestId);
-  if (!hydrated) {
-    return {
-      ok: false,
-      status: 500,
-      message: "บันทึกข้อมูลแล้วแต่ไม่สามารถโหลดข้อมูลกลับมาได้",
-    };
-  }
-
-  return { ok: true, data: hydrated };
+  const { recordDirectBudgetDisbursement } = await import(
+    "@/services/budget-disbursement"
+  );
+  return recordDirectBudgetDisbursement(requesterId, requestId, isAdmin, rawBody);
 }
 
 export async function deleteBudgetRequest(
@@ -727,7 +880,7 @@ export async function deleteBudgetRequest(
   requestId: number,
   isAdmin: boolean,
 ): Promise<ServiceResult<{ readonly deletedId: number }>> {
-  // ลบคำขอเบิกงบประมาณที่ยังไม่ได้รับอนุมัติ (รายการย่อยจะถูกลบอัตโนมัติตาม cascade)
+  // ลบคำขอเบิกงบประมาณที่ยังไม่ผ่านเหรัญญิกหรือถูกตีกลับเท่านั้น (ประวัติการอนุมัติลบตาม cascade)
   const [existing] = await db
     .select({
       request_id: tb_budget_requests.request_id,
@@ -750,11 +903,13 @@ export async function deleteBudgetRequest(
     };
   }
 
-  if (existing.status === "APPROVED") {
+  const existingStatus = normalizeBudgetStatus(existing.status);
+  if (!canRequesterModifyBudgetRequest(existingStatus)) {
     return {
       ok: false,
       status: 409,
-      message: "ไม่สามารถลบคำขอเบิกงบประมาณที่ได้รับอนุมัติแล้ว",
+      message:
+        "ไม่สามารถลบคำขอที่ผ่านการตรวจงบจากเหรัญญิกหรือได้รับอนุมัติแล้ว",
     };
   }
 
@@ -777,4 +932,32 @@ export async function deleteBudgetRequest(
     .where(eq(tb_budget_requests.request_id, requestId));
 
   return { ok: true, data: { deletedId: requestId } };
+}
+
+/**
+ * นับจำนวนคำขอเบิกงบประมาณที่ผู้ยื่นคำขอต้องดำเนินการต่อ
+ * (ถูกตีกลับให้แก้ไข หรืออนุมัติแล้วแต่ยังไม่บันทึกยอดจ่ายจริง/ยังไม่แนบใบเสร็จภายใน 7 วัน)
+ */
+export async function countRequesterActionableBudgetRequests(
+  requesterId: string,
+): Promise<number> {
+  const [res] = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(tb_budget_requests)
+    .where(
+      and(
+        eq(tb_budget_requests.requester_id, requesterId),
+        or(
+          eq(tb_budget_requests.status, "REJECTED"),
+          and(
+            eq(tb_budget_requests.status, "APPROVED"),
+            or(
+              sql`${tb_budget_requests.actual_paid_amount} IS NULL`,
+              sql`${tb_budget_requests.docs_url} IS NULL`,
+            ),
+          ),
+        ),
+      ),
+    );
+  return Number(res?.count ?? 0);
 }

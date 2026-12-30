@@ -141,53 +141,10 @@ export function getRepairProgressInfo(
   };
 }
 
-export interface ApprovalTierRule {
-  readonly tierLabel: string;
-  readonly rangeLabel: string;
-  readonly preCheck: string;
-  readonly approver: string;
-  readonly requiredEvidence: string;
-}
-
-export function getApprovalTierByAmount(amount: number): ApprovalTierRule {
-  // เกณฑ์อำนาจอนุมัติ 4 ระดับตามระเบียบข้อ 11
-  if (amount <= 500) {
-    return {
-      tierLabel: "ระดับที่ 1",
-      rangeLabel: "ไม่เกิน 500 บาท",
-      preCheck: "เหรัญญิกตรวจงบและเสนอเรื่อง (เป้า ≤ 24 ชม.)",
-      approver: "ประธานชมรม",
-      requiredEvidence: "ใบขอเบิก + ภาพ/ใบเสร็จภายใน 7 วัน",
-    };
-  }
-  if (amount <= 2000) {
-    return {
-      tierLabel: "ระดับที่ 2",
-      rangeLabel: "501 – 2,000 บาท",
-      preCheck: "เหรัญญิกตรวจงบ",
-      approver: "ประธานชมรม",
-      requiredEvidence: "ใบขอเบิก + ภาพ/ใบเสร็จภายใน 7 วัน",
-    };
-  }
-  if (amount <= 5000) {
-    return {
-      tierLabel: "ระดับที่ 3",
-      rangeLabel: "2,001 – 5,000 บาท",
-      preCheck: "เหรัญญิกตรวจงบ",
-      approver: "ประธานชมรม + กรรมการที่ได้รับมอบหมาย (ร่วมกัน 2 คน)",
-      requiredEvidence:
-        "ใบขอเบิก + ลายเซ็น/บัญชีอนุมัติ 2 คน + หลักฐานภายใน 7 วัน",
-    };
-  }
-  return {
-    tierLabel: "ระดับที่ 4",
-    rangeLabel: "มากกว่า 5,000 บาท",
-    preCheck: "เหรัญญิกตรวจงบ",
-    approver: "มติคณะกรรมการบริหาร",
-    requiredEvidence:
-      "ระบุเลขที่มติคณะกรรมการ + หลักฐานภายใน 7 วัน",
-  };
-}
+export {
+  getApprovalTierByAmount,
+} from "@/lib/budget/approval-rules";
+export type { ApprovalTierRule } from "@/types/budget-approval";
 
 export function formatThaiDateTime(isoString: string): string {
   // แปลงวันที่ ISO เป็นรูปแบบภาษาไทยที่อ่านง่ายตามเวลาท้องถิ่น

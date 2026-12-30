@@ -6,7 +6,12 @@ export type RepairStatus =
   | "IN_PROGRESS"
   | "COMPLETED";
 
-export type BudgetRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type BudgetRequestStatus =
+  | "PENDING"
+  | "TREASURER_VERIFIED"
+  | "PENDING_CO_APPROVAL"
+  | "APPROVED"
+  | "REJECTED";
 
 export interface CreateRepairInput {
   readonly facilityId: number;
